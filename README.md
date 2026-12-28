@@ -1,6 +1,6 @@
 # Porto Cenere
 
-Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo 6 giocatori. Three.js nel client, server Node autorevole via WebSocket. Tutta la grafica e i suoni sono generati dal codice.
+Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo 6 giocatori. Three.js nel client, server Node autorevole via WebSocket. I suoni sono generati dal codice; texture, cielo e modelli stanno in `public/assets` (circa 14 MB, scaricati al primo avvio).
 
 ## Modalità
 
@@ -34,3 +34,12 @@ Usa una sola istanza: le stanze vivono in memoria. Un riavvio del server chiude 
 | `public/` | client Three.js, interfaccia, audio |
 
 Con `?debug` nell'URL il client espone `window.__pc`.
+
+## Risorse grafiche
+
+Tutte con licenza CC0, ridotte e convertite per il web.
+
+- [Poly Haven](https://polyhaven.com): texture dei materiali, cielo HDRI, arredi, vegetazione e oggetti di scena.
+- [OpenGameArt](https://opengameart.org): modelli AKM, KSR-29, M4A1 e Hunting Rifle; "Low Poly Modern Soldier" di erik90mx.
+
+Se il gioco va a scatti, abbassare la qualità nelle impostazioni.

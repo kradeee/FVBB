@@ -25,21 +25,20 @@ export class Soup {
   geo() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i); return g;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i);
+    const { p, n } = this, uv = new Float32Array(p.length / 3 * 2); // UV per proiezione sull'asse dominante
+    for (let i = 0, k = 0; i < p.length; i += 3, k += 2) { const x = Math.abs(n[i]), y = Math.abs(n[i + 1]), z = Math.abs(n[i + 2]); uv[k] = (x > y && x > z ? p[i + 2] : p[i]) / 2; uv[k + 1] = (y >= x && y >= z ? p[i + 2] : p[i + 1]) / 2; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
   }
 }
-export const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
-export const metalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .25 });
+export const vmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
 
-const S = '#23262a', M = '#3c4145', W = '#7a4f2e', T = '#a08a62', L = '#15171a', H = Math.PI / 2;
-/** Armi: canna verso -z, impugnatura vicino all'origine. `muzzle` e `sight` in coordinate locali. */
+/** Armi: canna verso -z, impugnatura nell'origine. `pos` sposta il modello, `fore` e' il palmo sinistro. */
 export const GUNS = [
-  { muzzle: -.24, sight: .072, len: .3, build: s => s.B(0, .035, -.08, .032, .036, .24, M).B(0, .008, -.07, .028, .022, .2, S).B(0, -.05, .015, .03, .11, .045, L, .2).B(0, -.012, -.045, .008, .03, .05, S).B(0, .06, -.185, .005, .012, .008, '#e8dcc0').B(-.01, .06, .03, .006, .012, .008, L).B(.01, .06, .03, .006, .012, .008, L) },
-  { muzzle: -.42, sight: .1, len: .55, build: s => s.B(0, .03, -.1, .045, .06, .32, M).C(0, .03, -.33, .012, .18, S, H).B(0, -.07, .02, .032, .12, .045, L, .2).B(0, -.09, -.12, .028, .17, .042, S, -.08).B(0, .02, .17, .02, .025, .2, S).B(0, -.005, .27, .03, .1, .02, S).B(0, .068, -.08, .02, .012, .2, L).B(0, .083, -.28, .005, .03, .008, L).B(0, .083, .02, .03, .018, .012, L) },
-  { muzzle: -.62, sight: .118, len: .85, build: s => s.B(0, .03, -.06, .05, .075, .32, M).B(0, .032, -.34, .046, .055, .26, T).C(0, .035, -.54, .011, .16, S, H).C(0, .035, -.6, .017, .06, L, H).B(0, -.07, .045, .034, .12, .045, L, .25).B(0, -.1, -.09, .03, .17, .06, S, -.18).B(0, .015, .2, .035, .05, .2, T).B(0, -.005, .31, .04, .12, .03, L).B(0, .075, -.1, .022, .014, .34, L).B(-.018, .1, -.07, .005, .045, .05, L).B(.018, .1, -.07, .005, .045, .05, L).B(0, .124, -.07, .04, .005, .05, L).B(0, .083, -.07, .04, .006, .05, L).B(0, .1, -.44, .005, .035, .008, L) },
-  { muzzle: -.62, sight: .078, len: .9, build: s => s.B(0, .03, -.02, .045, .07, .24, S).C(0, .045, -.38, .016, .5, M, H).C(0, .012, -.34, .014, .4, S, H).C(0, .012, -.3, .027, .18, W, H).B(0, -.03, .13, .036, .06, .12, W, -.35).B(0, -.045, .27, .038, .1, .22, W, -.08).B(0, -.03, .02, .008, .03, .06, L).B(0, .068, -.61, .008, .012, .008, '#e8dcc0') },
-  { muzzle: -.95, sight: .115, len: 1.2, build: s => s.B(0, .02, -.02, .05, .07, .4, '#565b45').C(0, .035, -.56, .013, .72, S, H).C(0, .035, -.92, .021, .07, L, H).B(0, -.07, .09, .034, .11, .045, L, .25).B(0, -.05, -.04, .034, .08, .09, S).B(0, .0, .28, .042, .1, .24, '#565b45').B(0, .06, .27, .036, .03, .14, L).C(0, .115, -.02, .022, .26, L, H).C(0, .115, -.17, .031, .07, L, H).C(0, .115, .12, .027, .05, L, H).B(0, .08, -.09, .018, .03, .03, S).B(0, .08, .05, .018, .03, .03, S).B(.045, .03, .05, .05, .012, .012, M) },
-  { muzzle: -.72, sight: .125, len: 1, build: s => s.B(0, .03, -.06, .065, .09, .38, S).C(0, .045, -.46, .014, .44, M, H).C(0, .045, -.42, .026, .2, L, H, 0, 0, 8).B(0, -.08, .07, .036, .12, .05, L, .25).B(-.02, -.08, -.08, .12, .12, .13, '#5c6044').B(0, .01, .23, .045, .09, .22, S).B(-.03, -.03, -.56, .012, .16, .012, M, .5, 0, .3).B(.03, -.03, -.56, .012, .16, .012, M, .5, 0, -.3).B(0, .09, -.05, .03, .02, .3, L).B(0, .112, .05, .035, .025, .014, L).B(0, .1, -.6, .006, .05, .01, L) },
+  { mesh: 'pistol', pos: [0, -.048, -.055], rot: Math.PI / 2, muzzle: -.17, my: .065, sight: .085, fore: [-.03, -.03, .0] },
+  { mesh: 'm4', pos: [0, .118, .215], muzzle: -.585, my: .058, sight: .108, fore: [0, .012, -.31] },
+  { mesh: 'akm', pos: [0, .105, .265], muzzle: -.615, my: .062, sight: .108, fore: [0, .022, -.32] },
+  { mesh: 'shot', pos: [0, .085, .3], muzzle: -.7, my: .065, sight: .09, fore: [0, .015, -.33] },
+  { mesh: 'ksr', pos: [0, .2, .375], muzzle: -.905, my: .07, sight: .17, fore: [0, .0, -.36] },
+  { mesh: 'rpk', pos: [0, .105, .265], muzzle: -.78, my: .062, sight: .108, fore: [0, .022, -.34] },
 ];
-const gg = [];
-export const gunGeo = id => gg[id] ??= (() => { const s = new Soup(); GUNS[id].build(s); return s.geo(); })();

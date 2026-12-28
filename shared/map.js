@@ -1,13 +1,19 @@
 // Generazione deterministica delle mappe: stessa geometria su server e client.
 import { rand } from './defs.js';
+import { PROPS } from './props.js';
 
 const RUST = '#b86244', TEAL = '#4a8a8c', OCHRE = '#c08a2d', GREY = '#8b8f8c', NAVY = '#56718e', CREAM = '#cfc3a5', OLIVE = '#66683f';
 const CONT = [RUST, TEAL, OCHRE, GREY, NAVY, RUST, CREAM];
+const SHUT = ['#4f6350', '#5d4634', '#44586a', '#6b2f26', '#7a7768'];
+const HOME = ['bed', 'sofa', 'table', 'armchair', 'cupboard', 'cabinet', 'shelves', 'chair', 'desk', 'cupboard', 'cardboard', 'tub'];
+const WORK = ['shelves', 'desk', 'utility', 'barrelA', 'cabinet', 'crateM', 'generator', 'barrelC', 'shelves', 'plastic', 'cement', 'jerry', 'chair'];
+const YARD = ['barrelA', 'barrelB', 'barrelC', 'bin', 'trash', 'trash', 'tyre', 'planter', 'bench', 'cardboard', 'crateA', 'propane', 'utility', 'monobloc', 'jerry', 'plastic', 'cement', 'tub'];
+const HEAPS = [['barrelA', 'barrelC', 'barrelB', 'jerry', 'barrelA'], ['crateM', 'crateA', 'cement', 'cement', 'cardboard'], ['tyre', 'tyre', 'tyre', 'barrelB'], ['bin', 'trash', 'trash', 'cardboard', 'trash'], ['generator', 'jerry', 'propane', 'plastic'], ['crateB', 'plastic', 'tub', 'crateA'], ['boxArmi', 'boxArmi', 'jerry', 'boxScorte']];
 const PLASTER = ['#d9c6a0', '#c98f6b', '#cbb9a3', '#b9b8a6', '#d3a878', '#a9b0a4'];
 
 class Builder {
   constructor(name, hx, hz, seed) {
-    Object.assign(this, { name, hx, hz, r: rand(seed), boxes: [], flats: [], decor: [], loot: [], spawns: {}, bots: [], snipers: [], extracts: [], shops: [], pois: [] });
+    Object.assign(this, { name, hx, hz, r: rand(seed), rf: rand(seed + 91), boxes: [], flats: [], decor: [], loot: [], keep: [], late: [], spawns: {}, bots: [], snipers: [], extracts: [], shops: [], pois: [] });
   }
   /** Parallelepipedo con base centrata in (x,z). mat null = solo collisione. */
   box(x, z, w, d, y, h, mat, col = '#ffffff') {
@@ -30,9 +36,28 @@ class Builder {
     seg(cur, a1, y, h);
   }
 
+  /** Oggetto di scena; solid aggiunge l'ingombro per movimento e proiettili. */
+  prop(n, x, z, { y = 0, a = 0, s = 1, solid, col } = {}) {
+    const d = PROPS[n]; if (!d) return null;
+    const c = Math.abs(Math.cos(a)), q = Math.abs(Math.sin(a)), w = (d[0] * c + d[1] * q) * s, e = (d[0] * q + d[1] * c) * s, h = d[2] * s;
+    this.decor.push({ t: 'p', n, x, y, z, a, s, col });
+    if (solid ?? (h > .42 && w * e > .12)) this.box(x, z, w * .92, e * .92, y, h, null);
+    return [w, e, h];
+  }
+  hits(x0, x1, z0, z1, y0, y1) { return this.boxes.some(b => b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0 && b.y0 < y1 && b.y1 > y0) || this.keep.some(k => k[0] < x1 && k[1] > x0 && k[2] < z1 && k[3] > z0 && k[4] < y1 && k[5] > y0); }
+  /** Prova ad appoggiare un oggetto a una parete rivolto secondo (nx,nz); ritorna false se non ci sta. */
+  against(n, x, z, nx, nz, y, gap = .04) {
+    const d = PROPS[n]; if (!d) return false; const flip = d[1] > d[0] * 1.4 && n !== 'bed', a0 = nx ? (nx > 0 ? Math.PI / 2 : -Math.PI / 2) : nz > 0 ? 0 : Math.PI, a = a0 + (flip ? Math.PI / 2 : 0);
+    const dep = flip ? d[0] : d[1], wid = flip ? d[1] : d[0], cx = x + nx * (dep / 2 + gap), cz = z + nz * (dep / 2 + gap), w = nx ? dep : wid, e = nx ? wid : dep;
+    if (this.hits(cx - w / 2 + .01, cx + w / 2 - .01, cz - e / 2 + .01, cz + e / 2 - .01, y + .08, y + Math.max(.5, d[2]))) return false;
+    this.prop(n, cx, cz, { y, a }); if (n === 'cupboard' && this.rf() < .5) this.prop('tv', cx, cz, { y: y + d[2], a, solid: false });
+    if (n === 'cardboard' && this.rf() < .6) this.prop('cardboard', cx, cz, { y: y + d[2], a: a + .3, solid: false }); return true;
+  }
+
   /** Edificio con porte, finestre, scale interne e tetto calpestabile. */
   building(x, z, w, d, o = {}) {
     const { floors = 1, doors = 'ns', mat = 'plaster', col = this.pick(PLASTER), roof = true, split = w >= 11, loot = ['scorte'], fh = 3.2 } = o;
+    const home = mat === 'plaster' || mat === 'brick', shut = SHUT[Math.floor(this.rf() * SHUT.length)];
     const th = .25, x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
     this.box(x, z, w - .3, d - .3, 0, .06, 'floor', '#a39684');
     for (let f = 0; f < floors; f++) {
@@ -48,6 +73,9 @@ class Builder {
           ops.push([c, 1.3, 1.05, 2.25]);
         }
         this.wall(ax, fix, a0, a1, y, fh, th, ops, mat, col);
+        const out = id === 'n' || id === 'w' ? -1 : 1, nx = ax ? out : 0, nz = ax ? 0 : out;
+        for (const [c, ow, lo, hi] of ops) this.decor.push({ t: lo ? 'win' : 'door', x: ax ? fix : c, z: ax ? c : fix, y: y + lo, w: ow, h: hi - lo, nx, nz, th, col: shut, sh: home && lo > 0 && this.rf() < .8 });
+        if (door) { this.keep.push(ax ? [fix - 1.7, fix + 1.7, mid - 1.15, mid + 1.15, 0, 2.4] : [mid - 1.15, mid + 1.15, fix - 1.7, fix + 1.7, 0, 2.4]); this.prop('walllamp', (ax ? fix : mid) + nx * (th / 2 + .07), (ax ? mid : fix) + nz * (th / 2 + .07), { y: 2.55, a: Math.atan2(nx, nz), solid: false }); }
       };
       side(0, z0 + th / 2, x0, x1, 'n'); side(0, z1 - th / 2, x0, x1, 's');
       side(1, x0 + th / 2, z0 + th, z1 - th, 'w'); side(1, x1 - th / 2, z0 + th, z1 - th, 'e');
@@ -55,7 +83,7 @@ class Builder {
       // scale: lato ovest ai piani pari, est ai dispari; il foro nel solaio le segue
       const top = y + fh, last = f === floors - 1, stairs = !last || roof;
       const sx0 = f % 2 ? x1 - th - 1.35 : x0 + th, sx1 = sx0 + 1.35, zs = z0 + th + 1.3, ze = zs + 4.2;
-      const rc = '#8d8375';
+      const rc = '#8d8375'; if (stairs) this.keep.push([sx0 - .3, sx1 + .5, z0, ze + 1.5, y, y + fh + 2.4]); if (split) this.keep.push([x - 1.3, x + 1.3, z + d * .22 - 1, z + d * .22 + 1, y, y + 2.4]);
       if (stairs) {
         for (let i = 0; i < 10; i++) this.box((sx0 + sx1) / 2, zs + .42 * (i + .5), 1.35, .42, y, (i + 1) * fh / 10, 'concrete', '#b5aea0');
         this.box(x, (z0 + .15 + zs) / 2, w - .3, zs - z0 - .15, top - .2, .2, 'concrete', rc);
@@ -70,7 +98,37 @@ class Builder {
       if (t) f ? this.crate(x + 1.6, z1 - .75, t, y) : this.crate(x1 - 1, z1 - .85, t, .06);
     }
     if (loot.length > floors) this.crate(x1 - 1, z0 + .8, loot[floors], .06);
+    this.late.push(() => this.dress(x0, x1, z0, z1, floors, fh, home, d * w));
   }
+  /** Arredi interni, impianti sul tetto e roba accatastata fuori. */
+  dress(x0, x1, z0, z1, floors, fh, home, area) {
+    const r = this.rf, set = home ? HOME : WORK, i = .27;
+    const side = (k, t, e) => k === 0 ? [x0 + e + (x1 - x0 - 2 * e) * t, z0, 0, 1] : k === 1 ? [x0 + e + (x1 - x0 - 2 * e) * t, z1, 0, -1] : k === 2 ? [x0, z0 + e + (z1 - z0 - 2 * e) * t, 1, 0] : [x1, z0 + e + (z1 - z0 - 2 * e) * t, -1, 0];
+    for (let f = 0; f < floors; f++) {
+      const y = f ? f * fh : .06; let n = 0;
+      for (let t = 0; t < 70 && n < Math.min(15, area / 10); t++) { const [x, z, nx, nz] = side(r() * 4 | 0, r(), .9); if (this.against(set[r() * set.length | 0], x + nx * i, z + nz * i, nx, nz, y)) n++; }
+      this.prop('hang', x0 + (x1 - x0) * .75, (z0 + z1) / 2, { y: f * fh + fh - 1.56, solid: false });
+    }
+    let n = 0; const m = 3 + r() * 5;
+    for (let t = 0; t < 40 && n < m; t++) { const [x, z, nx, nz] = side(r() * 4 | 0, r(), .5); if (this.against(YARD[r() * YARD.length | 0], x, z, -nx, -nz, 0, .06)) n++; }
+    for (let k = 0; k < 4; k++) { // condizionatori e tubi sulle facciate
+      const [x, z, nx, nz] = side(k, .5 + (r() < .5 ? -1 : 1) * .5 / Math.max(2, Math.floor((k < 2 ? x1 - x0 : z1 - z0) / 3.6)) * 0 + (r() - .5) * .02, .4), a = Math.atan2(-nx, -nz);
+      if (floors > 1 && r() < .7) this.prop('aircon', x - nx * .22, z - nz * .22, { y: fh + .15, a, solid: false });
+      const c = k < 2 ? [x0 + .35, z] : [x, z1 - .35]; for (let y = 0; y + 1.95 < floors * fh; y += 1.95) this.prop('pipe2', c[0] - nx * .1, c[1] - nz * .1, { y, solid: false });
+    }
+    const top = floors * fh; for (let t = 0, q = 0; t < 12 && q < 3; t++) { const [x, z, nx, nz] = side(r() * 4 | 0, r(), .8); if (this.against(['aircon', 'barrelA', 'utility', 'planter', 'crateA', 'monobloc'][r() * 6 | 0], x + nx * i, z + nz * i, nx, nz, top)) q++; }
+    this.decor.push({ t: 'aerial', x: x0 + .5, z: z1 - .5, y: top });
+  }
+  /** Gruppo di oggetti a terra. */
+  heap(x, z) {
+    const r = this.rf, set = HEAPS[r() * HEAPS.length | 0]; let n = 0;
+    for (const p of set) for (let t = 0; t < 5; t++) {
+      const a = (r() * 4 | 0) * Math.PI / 2 + (PROPS[p][2] < .42 ? r() : 0), px = x + (r() - .5) * 2.6, pz = z + (r() - .5) * 2.6, d = PROPS[p], w = Math.max(d[0], d[1]) / 2;
+      if (this.hits(px - w, px + w, pz - w, pz + w, .05, 1)) continue; this.prop(p, px, pz, { a }); n++; break;
+    }
+    return n;
+  }
+  finish() { for (const f of this.late) f(); this.late = []; return this; }
   crate(x, z, t, y = 0) {
     const h = t === 'forte' ? 1 : t === 'medico' ? .7 : .6, w = t === 'armi' ? 1.3 : t === 'scorte' ? .95 : .7;
     this.boxes.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - .32, z1: z + .32, mat: null });
@@ -79,18 +137,18 @@ class Builder {
   /** Container; open: 0 chiuso, 1 percorribile. ax=1 lungo z. */
   cont(x, z, len, ax, y = 0, col = this.pick(CONT), open = 0) {
     const W = 2.5, H = 2.6, w = ax ? W : len, d = ax ? len : W;
-    if (!open) return this.box(x, z, w, d, y, H, 'metal', col);
+    if (!open) { this.decor.push({ t: 'cont', x, y, z, len, ax, col }); return this.box(x, z, w, d, y, H, 'cont', col); }
     const t = .1;
-    this.box(x, z, w, d, y, .08, 'wood', '#7d6a50'); this.box(x, z, w, d, y + H - t, t, 'metal', col);
-    for (const s of [-1, 1]) ax ? this.box(x + s * (W - t) / 2, z, t, d, y + .08, H - t - .08, 'metal', col) : this.box(x, z + s * (W - t) / 2, w, t, y + .08, H - t - .08, 'metal', col);
+    this.box(x, z, w, d, y, .08, 'wood', '#7d6a50'); this.box(x, z, w, d, y + H - t, t, 'cont', col);
+    for (const s of [-1, 1]) ax ? this.box(x + s * (W - t) / 2, z, t, d, y + .08, H - t - .08, 'cont', col) : this.box(x, z + s * (W - t) / 2, w, t, y + .08, H - t - .08, 'cont', col);
   }
   car(x, z, ax, col = this.pick(['#7b2f22', '#3d5a66', '#8f8b80', '#4a4c3a', '#b98a35'])) {
     const b = (w, d, y, h) => this.box(x, z, ax ? w : d, ax ? d : w, y, h, null);
-    b(1.8, 4.2, 0, .85); b(1.6, 2, .85, .6);
-    this.decor.push({ t: 'car', x, z, ax, col });
+    b(1.75, 4.2, 0, .85); b(1.45, 2.2, .85, .5);
+    this.prop('car', x, z, { a: (ax ? 0 : Math.PI / 2) + (this.rf() < .5 ? Math.PI : 0), solid: false, col });
   }
-  barrier(x, z, ax) { this.box(x, z, ax ? .5 : 2.4, ax ? 2.4 : .5, 0, 1, 'concrete', '#b9b4a8'); }
-  sandbag(x, z, ax, L = 3) { this.box(x, z, ax ? .7 : L, ax ? L : .7, 0, 1.05, 'sand', '#a8946a'); }
+  barrier(x, z, ax) { this.box(x, z, ax ? .5 : 2.4, ax ? 2.4 : .5, 0, 1, null); this.decor.push({ t: 'jersey', x, z, ax }); }
+  sandbag(x, z, ax, L = 3) { this.box(x, z, ax ? .7 : L, ax ? L : .7, 0, 1.05, null); this.decor.push({ t: 'bags', x, z, ax, L }); }
   crates(x, z, n = 3) {
     const c = '#a07a4a';
     this.box(x, z, 1.2, 1.2, 0, 1.2, 'crate', c);
@@ -103,7 +161,8 @@ class Builder {
   }
   tree(x, z, s) { this.box(x, z, .5, .5, 0, 5 * s, null); this.decor.push({ t: 'tree', x, z, s }); }
   rock(x, z, s) { this.box(x, z, 1.7 * s, 1.5 * s, 0, 1.15 * s, null); this.decor.push({ t: 'rock', x, z, s, a: this.r() * 6 }); }
-  lamp(x, z) { this.box(x, z, .25, .25, 0, 6, null); this.decor.push({ t: 'lamp', x, z }); }
+  lamp(x, z) { this.box(x, z, .25, .25, 0, 6, null); this.prop('lamp', x, z, { s: 1.55, a: Math.PI / 2, solid: false }); }
+  fence(x, z, n, ax) { this.box(x, z, ax ? .08 : n * 1.92, ax ? n * 1.92 : .08, 0, 2.4, null); for (let i = 0; i <= n; i++) { const o = (i - n / 2) * 1.92; this.prop('fpost', ax ? x : x + o, ax ? z + o : z, { solid: false }); if (i < n) this.prop('fence', ax ? x : x + o + .96, ax ? z + o + .96 : z, { a: ax ? Math.PI / 2 : 0, y: .06, solid: false }); } }
   clear(x, z, r, y = 3) { return !this.boxes.some(b => b.x0 < x + r && b.x1 > x - r && b.z0 < z + r && b.z1 > z - r && b.y0 < y && b.y1 > .1); }
 }
 
@@ -146,6 +205,12 @@ function molo7() {
     1: [[33, 8], [33, 3], [33, -2], [32, -8], [33, 18], [30, -3]],
     ffa: [[-33, 0], [33, 0], [-29, 23], [29, -23], [0, 23], [0, -23], [-18, -19], [18, 19], [-26, 12], [26, -12], [-12, 0], [12, 0]],
   };
+  m.finish(); const spots = Object.values(m.spawns).flat(), rf = m.rf;
+  for (let i = 0, n = 0; i < 900 && n < 34; i++) { // ingombri simmetrici, solo a ridosso di qualcosa
+    const x = (rf() * 2 - 1) * 34, z = rf() * 24, p = YARD[rf() * YARD.length | 0], a = (rf() * 4 | 0) * Math.PI / 2;
+    if (Math.abs(x) < 7.5 && Math.abs(z) < 6.5 || !m.clear(x, z, .5) || m.clear(x, z, .85) || spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 2.2 || Math.hypot(s[0] + x, s[1] + z) < 2.2)) continue;
+    m.prop(p, x, z, { a }); m.prop(p, -x, -z, { a: a + Math.PI }); n++;
+  }
   m.view = [30, 15, 25];
   return m;
 }
@@ -251,13 +316,24 @@ function portoCenere() {
   // vegetazione, rocce e rottami sparsi dove c'e' spazio
   const keep = [...m.extracts.map(e => [e[0], e[1], 10]), ...m.shops.map(e => [e[0], e[1], 4]), ...m.spawns.squads.map(e => [e[0], e[1], 7])];
   const onRoad = (x, z) => m.flats.some(f => f.mat === 'asphalt' && Math.abs(x - f.x) < f.w / 2 + 1 && Math.abs(z - f.z) < f.d / 2 + 1);
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 1300; i++) {
     const x = (r() * 2 - 1) * 115, z = (r() * 2 - 1) * 112, k = r(), s = .7 + r() * .7;
     if (onRoad(x, z) || keep.some(q => Math.hypot(x - q[0], z - q[1]) < q[2]) || !m.clear(x, z, 2.6)) continue;
+    const soil = m.flats.some(f => f.mat === 'dirt' && Math.abs(x - f.x) < f.w / 2 && Math.abs(z - f.z) < f.d / 2);
+    if (soil) { if (k < .07) m.tree(x, z, s * .8); else if (k < .1) m.rock(x, z, s); continue; }
+    if (i > 900 && k > .3) continue;
     const paved = m.flats.some(f => Math.abs(x - f.x) < f.w / 2 && Math.abs(z - f.z) < f.d / 2);
     if (!paved) k < .72 ? m.tree(x, z, s) : m.rock(x, z, s * 1.2);
-    else if (k < .12) m.barrier(x, z, i & 1); else if (k < .2) m.crates(x, z, 1 + i % 3);
+    else if (k < .05) m.barrier(x, z, i & 1); else if (k < .09) m.crates(x, z, 1 + i % 3);
   }
+  m.keep.push(...keep.map(([x, z, q]) => [x - q, x + q, z - q, z + q, 0, 4])); m.finish();
+  // recinzioni, linee elettriche e cataste
+  for (const [x, z, n, ax] of [[60, -26, 5, 0], [100, -31, 6, 0], [-84, 17, 5, 0], [-60, 17, 4, 0], [48, 78, 5, 1], [96, 78, 5, 0], [-112, 62, 6, 1], [26, 45, 4, 0]]) if (m.clear(x - (ax ? 0 : n * .8), z - (ax ? n * .8 : 0), .5) && m.clear(x, z, 1) && m.clear(x + (ax ? 0 : n * .8), z + (ax ? n * .8 : 0), .5)) m.fence(x, z, n, ax);
+  for (const line of [Array.from({ length: 8 }, (_, i) => [-108 + i * 31, 33.4]), Array.from({ length: 6 }, (_, i) => [-16.8, -112 + i * 27]), Array.from({ length: 5 }, (_, i) => [43.2, -52 + i * 19])]) {
+    const pts = line.filter(([x, z]) => m.clear(x, z, .5) && !onRoad(x, z)); for (const [x, z] of pts) m.box(x, z, .3, .3, 0, 8, null); m.decor.push({ t: 'line', pts });
+  }
+  const rf = m.rf;
+  for (let i = 0, n = 0; i < 700 && n < 130; i++) { const x = (rf() * 2 - 1) * 114, z = (rf() * 2 - 1) * 112; if (onRoad(x, z) || keep.some(q => Math.hypot(x - q[0], z - q[1]) < q[2] + 1) || !m.clear(x, z, 2)) continue; m.heap(x, z); n++; }
   for (const [x, z, a] of [[-60, 28, 0], [60, 27, 0], [-22, 6, 1], [38, -20, 1], [8, 40, 1], [20, -58, 0]]) m.car(x, z, a);
   for (let i = 0; i < 9; i++) { const x = -104 + i * 26; if (m.clear(x, 23, 1)) m.lamp(x, 23); }
   m.view = [-30, 26, 104];

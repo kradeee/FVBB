@@ -9,13 +9,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="/style.css">
-<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/"}}</script>
 </head>
 <body class="menu">
 <canvas id="gl"></canvas>
+<div id="load"><strong>Porto Cenere</strong><span>Caricamento della grafica</span><i><b></b></i></div>
 
 <main id="menu">
-  <section id="home">
+  <section id="home" hidden>
     <h1>Porto<br>Cenere</h1>
     <p class="lead">Tre contro tre, stanza privata, solo chi ha il codice.</p>
     <label>Il tuo nome<input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>

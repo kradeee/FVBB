@@ -4,16 +4,21 @@ import { eye, height } from '../shared/sim.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Le chiome nascondono chi sta lontano, come succede a chi gioca. */
+function leafy(m, ax, az, bx, bz, d) {
+  if (d < 14) return false; const t = m.trees ??= m.map.decor.filter(q => q.t === 'tree'), dx = (bx - ax) / d, dz = (bz - az) / d;
+  return t.some(q => { const x = q.x - ax, z = q.z - az, k = x * dx + z * dz; return k > 2 && k < d - 1 && Math.abs(x * dz - z * dx) < 2.2 * q.s; });
+}
 function look(m, e) {
   const a = e.ai, s = e.s, ey = s.y + eye(s) * e.big; let best = null, bd = 1e9;
-  const range = e.type === 'cecchino' ? 95 : m.dmz ? 48 : 70, alert = m.now < (a.alert || 0);
+  const range = e.type === 'cecchino' ? [55, 62, 72][m.opts.diff] : m.dmz ? [34, 40, 46][m.opts.diff] : 70, alert = m.now < (a.alert || 0);
   for (const q of m.ents.values()) {
     if (!q.alive || q.team === e.team || q.s.dn || (m.dmz && m.now < (q.protect || 0))) continue;
     const dx = q.s.x - s.x, dz = q.s.z - s.z, d = Math.hypot(dx, dz);
     if (d > range * (q.s.cr ? .75 : 1) * (alert ? 1.3 : 1) || d > bd) continue;
     const front = -Math.sin(e.yaw) * dx - Math.cos(e.yaw) * dz;
     if (!alert && d > 6 && front < d * .25) continue;
-    if (!m.world.sees(s.x, ey, s.z, q.s.x, q.s.y + height(q.s) * .8, q.s.z)) continue;
+    if (!m.world.sees(s.x, ey, s.z, q.s.x, q.s.y + height(q.s) * .8, q.s.z) || (m.dmz && s.y < 3 && leafy(m, s.x, s.z, q.s.x, q.s.z, d))) continue;
     bd = d; best = q;
   }
   return best;
@@ -84,7 +89,11 @@ export function botThink(m, e, dt) {
   } else if (!a.hold) {
     if (!a.path && now > (a.repath || 0)) {
       a.repath = now + (m.dmz ? 2500 + Math.random() * 6000 : 300);
-      if (m.dmz) go(m, e, ...m.nav.near(a.home[0], a.home[1], a.home[2]));
+      if (m.dmz) { // nel primo minuto e mezzo le pattuglie stanno lontane dai punti di partenza
+        const early = m.endsAt - now > (m.opts.mins * 60 - 90) * 1e3; let q;
+        for (let i = 0; i < 5; i++) { q = m.nav.near(a.home[0], a.home[1], a.home[2]); if (!early || !m.squadSpawn.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 46)) break; q = null; }
+        if (q) go(m, e, ...q);
+      }
       else { // deathmatch: va verso un nemico a caso
         const foes = [...m.ents.values()].filter(q => q.alive && q.team !== e.team);
         const f = foes[Math.floor(Math.random() * foes.length)];

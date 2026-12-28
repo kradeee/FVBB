@@ -69,7 +69,7 @@ export class Match {
     const e = this.addEnt({ kind: 'b', team: BOT_TEAM, type, name: { guardia: 'Guardia', corazzato: 'Corazzato', cecchino: 'Cecchino', capo: 'Il Comandante' }[type] });
     this.initBot(e);
     let [px, pz] = this.nav.near(x, z, r);
-    if (this.now < 1000) for (let i = 0; i < 12 && this.squadSpawn.some(q => Math.hypot(q[0] - px, q[1] - pz) < 42); i++) [px, pz] = this.nav.near(x, z, r + i * 2);
+    if (this.now < 1000) for (let i = 0; i < 12 && this.squadSpawn.some(q => Math.hypot(q[0] - px, q[1] - pz) < 50); i++) [px, pz] = this.nav.near(x, z, r + i * 2);
     e.s = newState(px, .07, pz); e.alive = true; e.yaw = Math.random() * 6.28;
     const w = type === 'cecchino' ? 4 : type === 'capo' || type === 'corazzato' ? 5 : pick([1, 1, 2, 2, 3]);
     giveWeapon(e.s, 0, w, type === 'capo' ? 2 : 0); e.s.slot = 0;
@@ -174,7 +174,7 @@ export class Match {
     // il rumore attira i bot
     for (const b of this.ents.values()) if (b.ai && b.alive && !b.ai.tgt && this.enemy(e, b) && Math.hypot(b.s.x - ox, b.s.z - oz) < (id === 4 ? 70 : 42) && !b.ai.hold) { b.ai.heard = [ox, oz]; }
   }
-  botMul(e) { return (this.dmz ? .42 : .7) * [.65, 1, 1.35][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
+  botMul(e) { return (this.dmz ? .29 : .47) * [.65, 1, 1.35][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
 
   rewind(q, at) {
     const h = q.hist;

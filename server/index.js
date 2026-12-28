@@ -9,7 +9,7 @@ import { Match } from './match.js';
 import { MAX_PLAYERS, TEAM_SIZE, NET_HZ, OPTS, LOADOUTS } from '../shared/defs.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.json': 'application/json' };
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -17,11 +17,12 @@ const server = http.createServer(async (req, res) => {
     if (p === '/healthz') return res.end('ok');
     const file = p === '/' ? 'public/index.html'
       : /^\/vendor\/three\.(module|core)\.js$/.test(p) ? 'node_modules/three/build/' + p.slice(8)
+      : /^\/vendor\/addons\/(?:[\w-]+\/)*[\w-]+(?:\.module)?\.js$/.test(p) ? 'node_modules/three/examples/jsm/' + p.slice(15)
       : /^\/shared\/[\w.-]+$/.test(p) ? p.slice(1) : 'public' + p;
     const full = path.join(ROOT, file);
     if (!full.startsWith(ROOT + path.sep) || !MIME[path.extname(full)]) throw 0;
     const body = await readFile(full);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)], 'Cache-Control': p.startsWith('/vendor') ? 'public, max-age=86400' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)], 'Cache-Control': /^\/(vendor|assets)\//.test(p) ? 'public, max-age=86400' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
   } catch { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Non trovato'); }
 });

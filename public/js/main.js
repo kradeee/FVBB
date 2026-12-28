@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { TICK, BTN, FLAG, INTERP_MS, WEAPONS, TIERS, VALS, BOX_TYPES, SHOP, LOADOUTS, EXTRACT, TEAM_SIZE } from '/shared/defs.js';
 import { World, newState, step, eye, rayBody, dirOf } from '/shared/sim.js';
 import { getMap } from '/shared/map.js';
-import { buildWorld } from './world.js';
-import { GUNS, gunGeo, metalMat, Soup, vmat } from './geo.js';
-import { Char, Fx, teamCol, itemMesh, boxMesh, heliMesh } from './ents.js';
+import { buildWorld, environment } from './world.js';
+import { loadAll } from './assets.js';
+import { Post } from './post.js';
+import { GUNS, Soup, vmat } from './geo.js';
+import { Char, Fx, teamCol, itemMesh, boxMesh, heliMesh, gunModel, armsModel } from './ents.js';
 import * as A from './audio.js';
 import * as H from './hud.js';
 
@@ -13,18 +15,25 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pc-' +
 const cfg = { sens: 1, fov: 78, vol: .7, q: 2, ...store.get('cfg', {}) };
 
 // ---------------------------------------------------------------- rendering
-const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: cfg.q > 0, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = false;
-const cam = new THREE.PerspectiveCamera(cfg.fov, 1, .08, 700); cam.rotation.order = 'YXZ';
-const vcam = new THREE.PerspectiveCamera(52, 1, .01, 10), vs = new THREE.Scene(); vs.add(new THREE.HemisphereLight('#d5e0e4', '#8a6f55', 2.1)); { const l = new THREE.DirectionalLight('#ffd3a0', 2.6); l.position.set(-1, 1.5, 1); vs.add(l); }
+const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: cfg.q === 0, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.shadowMap.enabled = cfg.q > 0; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = false;
+try { await loadAll(k => { $('#load b').style.width = Math.round(k * 100) + '%'; }); } catch (e) { console.error(e); $('#load span').textContent = 'Non riesco a scaricare la grafica. Ricarica la pagina.'; throw e; }
+const post = new Post(renderer), cam = new THREE.PerspectiveCamera(cfg.fov, 1, .08, 900); cam.rotation.order = 'YXZ';
+const vcam = new THREE.PerspectiveCamera(52, 1, .01, 10), vs = new THREE.Scene(); vs.environment = environment(renderer); vs.environmentIntensity = .9; const vsun = new THREE.DirectionalLight('#ffd6a4', 3.2); vs.add(vsun, vsun.target);
+let dyn = 1; // risoluzione dinamica: scende se i fotogrammi calano
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, [.6, 1, 2][cfg.q])); renderer.setSize(w, h, false); cam.aspect = vcam.aspect = w / h; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, [.75, 1, 1.5][cfg.q]) * dyn); renderer.setSize(w, h, false); const c = renderer.domElement; post.size(c.width, c.height); cam.aspect = vcam.aspect = w / h; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+/** Disegna mondo e arma in mano; in qualita' bassa salta la catena di effetti. */
+function draw(vm) {
+  if (cfg.q) return post.render(cur.scene, cam, vm ? vs : null, vcam, cfg.q > 1);
+  renderer.setRenderTarget(null); renderer.clear(); renderer.render(cur.scene, cam); if (vm) { renderer.clearDepth(); renderer.render(vs, vcam); }
+}
 const views = {};
 function view(mode) {
   const k = mode === 'dmz' ? 'dmz' : 'dm'; if (views[k]) return views[k];
-  const map = getMap(mode), w = buildWorld(map); return views[k] = { map, ...w, world: new World(map), fx: new Fx(w.scene) };
+  const map = getMap(mode), w = buildWorld(map, renderer); return views[k] = { map, ...w, world: new World(map), fx: new Fx(w.scene) };
 }
 let cur = view('dmz');
 function applyCfg() {
@@ -137,10 +146,14 @@ function buttons() {
 }
 
 // ---------------------------------------------------------------- partita
-const vm = new THREE.Group(); vs.add(vm); let vgid = -1, vgun = null;
-function handGeo(id) { const s = new Soup(), g = GUNS[id], f = id === 0 ? .0 : Math.max(-.36, g.muzzle * .55), sl = '#4c5145', gl = '#26221e'; s.B(.005, -.055, .03, .055, .085, .075, gl, .2).B(.05, -.13, .2, .085, .085, .34, sl, -.35, .25); if (id) s.B(-.005, -.03, f, .06, .07, .1, gl).B(-.1, -.14, f + .19, .085, .085, .4, sl, -.5, -.5); else s.B(-.03, -.07, .02, .055, .08, .07, gl).B(-.1, -.15, .18, .08, .08, .34, sl, -.4, -.5); return s.geo(); }
-const hg = [];
-function setVm(id) { if (id === vgid) return; vgid = id; if (vgun) vm.remove(vgun); vgun = new THREE.Group(); vgun.add(new THREE.Mesh(gunGeo(id), metalMat), new THREE.Mesh(hg[id] ??= handGeo(id), vmat)); vm.add(vgun); }
+const vm = new THREE.Group(), tq = new THREE.Quaternion(), vfl = new THREE.PointLight('#ffb060', 0, 3); vs.add(vm); vm.add(vfl); let vgid = -1, vgun = null;
+let arms = null, armCol = '';
+const vguns = [];
+function setVm(id) {
+  const col = teamCol(G.mode, G.team); if (col !== armCol) { armCol = col; if (arms) vm.remove(arms); arms = armsModel(col); vm.add(arms); vgid = -1; }
+  if (id === vgid) return; vgid = id; if (vgun) vm.remove(vgun); vgun = vguns[id] ??= gunModel(id); vm.add(vgun);
+  const f = GUNS[id].fore; arms.R.position.set(0, -.032, .012); arms.L.position.set(f[0], f[1] - .035, f[2]); // il palmo sinistro va sull'astina
+}
 
 function startGame(m) {
   stopGame(); end = null; cur = view(m.mode); const S = cur.scene; applyCfg(); H.reset(); H.setMap(cur.map); H.state('');
@@ -271,7 +284,10 @@ function frame(dt, now) {
     cam.rotation.set(G.pitch, G.yaw, 0); me = { x: cam.position.x, z: cam.position.z, yaw: G.yaw }; hp = 100;
   }
   const fov = G.alive ? cfg.fov + (cfg.fov * wd.fov - cfg.fov) * G.ads + (p.sp ? 4 : 0) : cfg.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 18); cam.updateProjectionMatrix(); }
-  cam.updateMatrixWorld(); A.listener(cam.position.x, cam.position.y, cam.position.z, G.yaw); cur.follow(cam.position);
+  { // l'occhio si adatta a chi entra al chiuso
+    const c = cam.position, up = cur.world.ray(c.x, c.y, c.z, 0, 1, 0, 14).hit ? 1.2 : .74; G.ex0 = (G.ex0 ?? up) + (up - (G.ex0 ?? up)) * Math.min(1, dt * 2.2); renderer.toneMappingExposure = G.ex0; vs.environmentIntensity = up > 1 ? .5 : .9; vsun.visible = up < 1;
+  }
+  cam.updateMatrixWorld(); A.listener(cam.position.x, cam.position.y, cam.position.z, G.yaw); cur.follow(cam.position, [.6, .85, 1][cfg.q]);
   // elicotteri
   let hd = 999; G.helis.forEach((h, i) => {
     const e = G.ex[i], [x, z] = cur.map.extracts[i], left = (e.until - (now - G.off)) / 1e3; let y = null; if (e.st === 1 && left < 14) y = Math.pow(Math.max(0, left) / 14, 1.5) * 70; if (e.st === 2) y = 0; if (e.st === 3) { const t = EXTRACT.cooldown - left; if (t < 14) y = Math.pow(t / 14, 1.7) * 80; }
@@ -281,15 +297,16 @@ function frame(dt, now) {
   fx.update(dt, renderer.domElement.height / 2 / Math.tan(cam.fov * Math.PI / 360));
 
   // --- disegno
-  renderer.clear(); renderer.render(cur.scene, cam);
   const sniper = p.w[p.slot][0] === 4 && G.ads > .85, showVm = G.alive && !p.dn && !sniper; H.scope(G.alive && sniper);
   if (showVm) {
     const id = p.w[p.slot][0], g = GUNS[id], A1 = G.ads, i = 1 - A1; setVm(id); G.kick *= Math.exp(-13 * dt); G.toss = (G.toss || 0) * Math.exp(-6 * dt); G.swx *= Math.exp(-12 * dt); G.swy *= Math.exp(-12 * dt);
     G.vsp = (G.vsp || 0) + ((p.sp ? 1 : 0) - (G.vsp || 0)) * Math.min(1, dt * 10); const lowT = p.sw / .38 + (p.pt ? 1 : 0) + G.toss, rl = p.rl > 0 ? Math.sin(Math.PI * Math.min(1, (wd.reload - p.rl) / wd.reload)) : 0; G.vlow = (G.vlow || 0) + (Math.min(1.2, lowT) - (G.vlow || 0)) * Math.min(1, dt * 16); G.vrl = (G.vrl || 0) + (Math.min(1, rl * 1.6) - (G.vrl || 0)) * Math.min(1, dt * 14);
     const b = G.bob * 1.6, br = Math.sin(now / 900) * .003, mv = Math.min(1, Math.hypot(p.vx, p.vz) / 5) * i, sp = G.vsp;
-    vm.position.set((.15 * i) + Math.sin(b) * .012 * mv * (1 + sp) - G.swx * .00016, -.15 * i - g.sight * A1 + Math.abs(Math.cos(b)) * .013 * mv + br * i - G.vlow * .3 - G.vrl * .07 + G.swy * .00012, -.45 * i - .38 * A1 + G.kick * .55);
-    vm.rotation.set(G.kick * .5 * (i * .8 + .2) - sp * .35 - G.vlow * .7 + G.vrl * .35, sp * .75 - G.swx * .0006, G.vrl * -.5 + sp * .15 + Math.sin(b) * .01 * mv); renderer.clearDepth(); renderer.render(vs, vcam);
+    vm.position.set((.15 * i) + Math.sin(b) * .012 * mv * (1 + sp) - G.swx * .00016, -.15 * i - g.sight * A1 + Math.abs(Math.cos(b)) * .013 * mv + br * i - G.vlow * .3 - G.vrl * .07 + G.swy * .00012, -.45 * i - .34 * A1 + G.kick * .55);
+    vm.rotation.set(G.kick * .5 * (i * .8 + .2) - sp * .35 - G.vlow * .7 + G.vrl * .35, sp * .75 - G.swx * .0006, G.vrl * -.5 + sp * .15 + Math.sin(b) * .01 * mv); 
+    vsun.position.set(-.62, .44, .6).applyQuaternion(tq.copy(cam.quaternion).invert()).multiplyScalar(5); vs.environmentRotation.set(0, -G.yaw, 0); vfl.intensity = G.kick > .02 ? G.kick * 22 : 0; vfl.position.set(0, .05, g.muzzle - .1);
   }
+  draw(showVm);
 
   // --- HUD
   H.vitals(p, G.dmz); H.frame(dt, me, hp); let sd = (ads ? wd.ads : wd.hip) * (Math.hypot(p.vx, p.vz) > 1 && !ads ? 1.35 : 1) * (p.cr ? .75 : 1) + p.bl; if (!p.gd) sd = sd * 1.8 + .02; H.cross(sd, !G.alive || p.dn || sniper, G.ads > .5, innerHeight / 2 / Math.tan(cam.fov * Math.PI / 360));
@@ -316,11 +333,13 @@ function frame(dt, now) {
 
 // ---------------------------------------------------------------- ciclo
 let last = performance.now(), fps = 60;
+let adAt = 0;
+function adapt(now) { if (document.hidden) { adAt = now + 3000; return; } if (now < adAt) return; adAt = now + 1500; const d = fps < 42 ? Math.max(.55, dyn - .1) : fps > 57 && dyn < 1 ? Math.min(1, dyn + .05) : dyn; if (d !== dyn) { dyn = d; resize(); } }
 function loop(now) {
-  requestAnimationFrame(loop); now = performance.now(); const dt = Math.min(.25, (now - last) / 1000) || .001; last = now; fps += (1 / dt - fps) * .05;
+  requestAnimationFrame(loop); now = performance.now(); const dt = Math.min(.25, (now - last) / 1000) || .001; last = now; fps += (1 / dt - fps) * .05; adapt(now);
   if (G) return frame(dt, now);
-  const v = cur.map.view, t = now / 26000; cam.fov = 60; cam.updateProjectionMatrix(); const R = Math.hypot(v[0], v[2]) * .8, a = Math.atan2(v[2], v[0]) + Math.sin(t) * .5;
-  cam.position.set(Math.cos(a) * R, v[1], Math.sin(a) * R); cam.lookAt(cur.map.hx > 60 ? -30 : 0, 3, 0); cur.follow(cam.position); cur.fx.update(dt, 800); renderer.clear(); renderer.render(cur.scene, cam);
+  renderer.toneMappingExposure = .74; const v = cur.map.view, t = now / 26000; cam.fov = 60; cam.updateProjectionMatrix(); const R = Math.hypot(v[0], v[2]) * .8, a = Math.atan2(v[2], v[0]) + Math.sin(t) * .5;
+  cam.position.set(Math.cos(a) * R, v[1], Math.sin(a) * R); cam.lookAt(cur.map.hx > 60 ? -30 : 0, 3, 0); cur.follow(cam.position); cur.fx.update(dt, 800); draw(false);
 }
-applyCfg(); show('home'); requestAnimationFrame(loop);
-if (new URLSearchParams(location.search).has('debug')) window.__pc = { get G() { return G; }, cam, renderer, keys, mouse, force(v) { locked = v; }, get cur() { return cur; }, send };
+$('#load').remove(); applyCfg(); show('home'); requestAnimationFrame(loop);
+if (new URLSearchParams(location.search).has('debug')) window.__pc = { get G() { return G; }, cam, renderer, draw, view(m) { return cur = view(m); }, keys, mouse, force(v) { locked = v; }, get cur() { return cur; }, send };

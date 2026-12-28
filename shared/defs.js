@@ -14,12 +14,12 @@ export const FLAG = { CROUCH: 1, DOWN: 2, RELOAD: 4, SPRINT: 8, ADS: 16, GROUND:
 
 // hip/ads: dispersione in radianti. f0/f1: inizio e fine calo danno (metri), fmin: danno minimo.
 export const WEAPONS = [
-  { name: 'Grecale', cls: 'Pistola', dmg: 27, rpm: 380, auto: false, mag: 15, reload: 1.3, hip: .016, ads: .004, pellets: 1, f0: 16, f1: 45, fmin: .5, head: 1.7, kick: .012, bloom: .006, fov: .82, move: 1.05 },
-  { name: 'Libeccio', cls: 'Mitraglietta', dmg: 20, rpm: 850, auto: true, mag: 32, reload: 1.7, hip: .026, ads: .009, pellets: 1, f0: 14, f1: 40, fmin: .5, head: 1.5, kick: .0065, bloom: .0022, fov: .8, move: 1.02 },
-  { name: 'Maestrale', cls: "Fucile d'assalto", dmg: 27, rpm: 660, auto: true, mag: 30, reload: 2.1, hip: .034, ads: .0045, pellets: 1, f0: 38, f1: 90, fmin: .65, head: 1.6, kick: .0095, bloom: .0024, fov: .68, move: .97 },
-  { name: 'Bora', cls: 'Fucile a pompa', dmg: 13, rpm: 78, auto: false, mag: 6, reload: 2.5, hip: .055, ads: .042, pellets: 9, f0: 7, f1: 22, fmin: .2, head: 1.25, kick: .04, bloom: 0, fov: .85, move: .98 },
-  { name: 'Tramontana', cls: 'Fucile di precisione', dmg: 98, rpm: 48, auto: false, mag: 5, reload: 2.9, hip: .085, ads: .0004, pellets: 1, f0: 120, f1: 220, fmin: .85, head: 2, kick: .05, bloom: 0, fov: .24, move: .92 },
-  { name: 'Scirocco', cls: 'Mitragliatrice', dmg: 29, rpm: 560, auto: true, mag: 75, reload: 4.2, hip: .048, ads: .007, pellets: 1, f0: 40, f1: 100, fmin: .7, head: 1.5, kick: .0085, bloom: .0016, fov: .72, move: .87 },
+  { name: 'Grecale', cls: 'Pistola', dmg: 40, rpm: 380, auto: false, mag: 15, reload: 1.3, hip: .016, ads: .004, pellets: 1, f0: 16, f1: 45, fmin: .5, head: 1.7, kick: .012, bloom: .006, fov: .82, move: 1.05 },
+  { name: 'Libeccio', cls: 'Carabina compatta', dmg: 31, rpm: 850, auto: true, mag: 32, reload: 1.7, hip: .026, ads: .009, pellets: 1, f0: 14, f1: 40, fmin: .5, head: 1.5, kick: .0065, bloom: .0022, fov: .8, move: 1.02 },
+  { name: 'Maestrale', cls: "Fucile d'assalto", dmg: 42, rpm: 660, auto: true, mag: 30, reload: 2.1, hip: .034, ads: .0045, pellets: 1, f0: 38, f1: 90, fmin: .65, head: 1.6, kick: .0095, bloom: .0024, fov: .68, move: .97 },
+  { name: 'Bora', cls: 'Fucile a leva a pallettoni', dmg: 20, rpm: 78, auto: false, mag: 6, reload: 2.5, hip: .055, ads: .042, pellets: 9, f0: 7, f1: 22, fmin: .2, head: 1.25, kick: .04, bloom: 0, fov: .85, move: .98 },
+  { name: 'Tramontana', cls: 'Fucile di precisione', dmg: 160, rpm: 48, auto: false, mag: 5, reload: 2.9, hip: .085, ads: .0004, pellets: 1, f0: 120, f1: 220, fmin: .85, head: 2, kick: .05, bloom: 0, fov: .24, move: .92 },
+  { name: 'Scirocco', cls: 'Mitragliatrice', dmg: 44, rpm: 560, auto: true, mag: 75, reload: 4.2, hip: .048, ads: .007, pellets: 1, f0: 40, f1: 100, fmin: .7, head: 1.5, kick: .0085, bloom: .0016, fov: .72, move: .87 },
 ];
 export const TIERS = [
   { name: 'Comune', mul: 1, col: '#c9c4b8' },
