@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Porto Cenere</title>
+<meta name="description" content="Sparatutto online 3 contro 3 da browser: deathmatch ed estrazione.">
+<link rel="icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira+Stencil+One&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+</head>
+<body class="menu">
+<canvas id="gl"></canvas>
+
+<main id="menu">
+  <section id="home">
+    <h1>Porto<br>Cenere</h1>
+    <p class="lead">Tre contro tre, stanza privata, solo chi ha il codice.</p>
+    <label>Il tuo nome<input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+    <button id="create" class="big">Crea stanza</button>
+    <form id="joinf"><label>Codice stanza<input id="code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="ABCDE"></label><button>Entra</button></form>
+    <p id="err" role="alert"></p>
+    <p id="touch">Servono tastiera e mouse: da telefono non si gioca.</p>
+  </section>
+
+  <section id="lobby" hidden>
+    <header><div><span class="dim">Stanza</span><strong id="lcode"></strong></div><button id="copy">Copia link invito</button></header>
+    <div id="teams"></div>
+    <div class="cols">
+      <fieldset id="opts"><legend>Partita <small id="hostnote"></small></legend>
+        <div class="seg" data-k="mode"><button data-v="dmz">Estrazione</button><button data-v="tdm">Deathmatch a squadre</button><button data-v="ffa">Tutti contro tutti</button></div>
+        <p id="modetxt"></p>
+        <div class="row dmonly"><span>Uccisioni per vincere</span><div class="seg" data-k="limit"><button data-v="15">15</button><button data-v="30">30</button><button data-v="50">50</button></div></div>
+        <div class="row"><span>Durata (minuti)</span><div class="seg" data-k="mins"><button data-v="5">5</button><button data-v="8">8</button><button data-v="12">12</button><button data-v="15">15</button></div></div>
+        <div class="row"><span>Bot</span><div class="seg" data-k="diff"><button data-v="0">Facili</button><button data-v="1">Normali</button><button data-v="2">Duri</button></div></div>
+        <div class="row dmonly"><span>Posti vuoti ai bot</span><div class="seg" data-k="bots"><button data-v="true">Sì</button><button data-v="false">No</button></div></div>
+      </fieldset>
+      <fieldset><legend>La tua arma</legend><div id="loads"></div></fieldset>
+    </div>
+    <footer><button id="leave">Esci</button><button id="start" class="big">Inizia partita</button></footer>
+    <div class="chat"><ol id="lchat"></ol><form id="lchatf"><input id="lchati" maxlength="120" placeholder="Scrivi alla stanza" autocomplete="off" aria-label="Messaggio"></form></div>
+  </section>
+
+  <section id="results" hidden>
+    <h2 id="rtitle"></h2><p id="rsub"></p><table id="rtab"></table>
+    <p id="career" class="dim"></p><button id="rback" class="big">Torna alla stanza</button>
+  </section>
+</main>
+
+<div id="hud">
+  <div id="labels"></div><div id="scope"></div><div id="vig"></div><div id="dirs"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hitm"></div>
+  <div id="compass"><canvas width="520" height="34"></canvas></div>
+  <div id="top"><span id="sa"></span><time id="clock"></time><span id="sb"></span></div>
+  <canvas id="mini" width="200" height="200"></canvas><ul id="squad"></ul>
+  <ol id="feed"></ol><div id="msgs"></div>
+  <div id="prompt"><kbd>F</kbd><span></span><i><b></b></i></div><div id="gots"></div>
+  <div id="vit"><div id="arm"><i><b></b></i><i><b></b></i><i><b></b></i></div><div id="hp"><b></b></div><p><strong id="hpn"></strong><span id="kit"></span></p></div>
+  <div id="bag"></div>
+  <div id="amm"><p id="wn"></p><p id="an"><strong></strong><span></span></p><ul id="slots"></ul></div>
+  <div id="state"></div>
+  <div id="shop" hidden></div>
+  <div id="board" hidden><table></table></div>
+  <div id="bigmap" hidden><canvas width="960" height="960"></canvas></div>
+  <div id="gchat"><ol></ol><form hidden><input maxlength="120" autocomplete="off" aria-label="Messaggio"></form></div>
+  <div id="net"></div>
+</div>
+
+<div id="pause" hidden><div>
+  <h2>Pausa</h2><p class="dim">La partita continua mentre sei in pausa.</p>
+  <button id="resume" class="big">Riprendi</button>
+  <label>Sensibilità mouse <output></output><input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
+  <label>Campo visivo <output></output><input id="s-fov" type="range" min="60" max="100" step="1"></label>
+  <label>Volume <output></output><input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
+  <label class="row">Qualità<select id="s-q"><option value="2">Alta</option><option value="1">Media</option><option value="0">Bassa</option></select></label>
+  <div id="keys"></div>
+  <button id="quit">Abbandona la partita</button>
+</div></div>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

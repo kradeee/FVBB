@@ -1,0 +1,20 @@
+{
+  "name": "porto-cenere",
+  "version": "1.0.0",
+  "description": "FPS online 3v3 da browser: deathmatch ed estrazione, lobby privata da 6",
+  "type": "module",
+  "private": true,
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}
