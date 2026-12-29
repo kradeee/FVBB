@@ -23,6 +23,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 try { await loadAll(k => { $('#load b').style.width = Math.round(k * 100) + '%'; }); } catch (e) { console.error(e); $('#load span').textContent = 'Non riesco a scaricare la grafica. Ricarica la pagina.'; throw e; }
 const post = new Post(renderer), cam = new THREE.PerspectiveCamera(cfg.fov, 1, .08, 900); cam.rotation.order = 'YXZ';
 const vcam = new THREE.PerspectiveCamera(52, 1, .01, 10), vs = new THREE.Scene(); vs.environment = environment(renderer); vs.environmentIntensity = .9; const vsun = new THREE.DirectionalLight('#ffd6a4', 3.2); vs.add(vsun, vsun.target);
+vs.onBeforeRender = () => SKY.vm.value.copy(cam.matrixWorld); vs.onAfterRender = () => SKY.vm.value.identity(); // l'arma in mano prende la luce del punto in cui sei
 let dyn = 1; // risoluzione dinamica: scende se i fotogrammi calano
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, QL[cfg.q].px) * dyn); renderer.setSize(w, h, false); const c = renderer.domElement; post.size(c.width, c.height); cam.aspect = vcam.aspect = w / h; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix();
@@ -40,7 +41,7 @@ function view(o) {
   const k = mapId(o); if (views[k]) return views[k];
   const map = getMap(k), w = buildWorld(map, renderer); return views[k] = { map, ...w, world: new World(map), fx: new Fx(w.scene) };
 }
-let cur = view('citta');
+let cur = view('nave');
 function applyCfg() {
   store.set('cfg', cfg); A.setVolume(cfg.vol); const Q = QL[cfg.q]; renderer.shadowMap.enabled = cfg.q > 0; SKY.lite.value = cfg.q ? 0 : 1; shN = 0; post.samples(Q.ms); $('#s-aid').checked = !!cfg.aid;
   for (const v of Object.values(views)) { v.sun.castShadow = cfg.q > 0; if (v.sun.shadow.mapSize.x !== Q.sh) { v.sun.shadow.mapSize.set(Q.sh, Q.sh); v.sun.shadow.map?.dispose(); v.sun.shadow.map = null; } } resize();
@@ -95,8 +96,8 @@ $('#rback').onclick = () => { end = null; show(room ? 'lobby' : 'home'); };
 for (const seg of document.querySelectorAll('.seg')) seg.onclick = e => { const v = e.target.dataset.v; if (v === undefined) return; const k = seg.dataset.k; send({ t: 'opts', [k]: k === 'mode' || k === 'map' ? v : k === 'bots' ? v === 'true' : +v }); };
 const MODES = {
   dmz: 'Due squadre da 3 sulla stessa mappa, piena di bot. Raccogli bottino e chiama l\'elicottero: conta solo ciò che porti fuori. Se muori, perdi tutto.',
-  tdm: 'Squadra contro squadra al Molo 7, con rientro automatico. Vince chi arriva prima al limite di uccisioni.',
-  ffa: 'Ognuno per sé al Molo 7, con rientro automatico. Vince chi arriva prima al limite di uccisioni.',
+  tdm: 'Squadra contro squadra, con rientro automatico. Chi muore lascia a terra la sua arma. Vince chi arriva prima al limite di uccisioni.',
+  ffa: 'Ognuno per sé, con rientro automatico. Chi muore lascia a terra la sua arma. Vince chi arriva prima al limite di uccisioni.',
 };
 function drawLobby() {
   const me = room.players.find(p => p.id === room.you), host = room.host === room.you; $('#lcode').textContent = room.code;
@@ -114,7 +115,7 @@ function drawLobby() {
 }
 function chatLine(m) { for (const [o, ms] of [[$('#lchat'), 0], [$('#gchat ol'), 9000]]) { const li = el('li'); li.append(el('b', '', m.n + ': '), m.m); o.append(li); while (o.children.length > 40) o.firstChild.remove(); o.scrollTop = 1e6; if (ms) setTimeout(() => li.remove(), ms); } }
 $('#lchatf').onsubmit = e => { e.preventDefault(); const i = $('#lchati'); if (i.value.trim()) send({ t: 'chat', m: i.value }); i.value = ''; };
-const KEYS = [['WASD', 'muovi'], ['Shift', 'corri'], ['C', 'accovacciati, in corsa scivola'], ['Spazio', 'salta'], ['Click', 'spara'], ['Destro', 'mira'], ['R', 'ricarica'], ['1 2 3', 'armi'], ['Q', 'ultima arma'], ['G', 'granata'], ['X', 'metti piastra (tieni)'], ['F', 'interagisci (tieni)'], ['Z', 'segnala'], ['M', 'mappa'], ['Tab', 'punteggi'], ['Invio', 'chat']];
+const KEYS = [['WASD', 'muovi'], ['Shift', 'corri'], ['C', 'accovacciati, in corsa scivola'], ['Spazio', 'salta'], ['Click', 'spara'], ['Destro', 'mira'], ['R', 'ricarica'], ['1 2 3', 'armi'], ['Q', 'ultima arma'], ['G', 'granata'], ['X o 4', 'metti piastra'], ['F', 'raccogli armi, interagisci (tieni)'], ['Z', 'segnala'], ['M', 'mappa'], ['Tab', 'punteggi'], ['Invio', 'chat']];
 const drawKeys = () => $('#keys').replaceChildren(...(PAD.on ? Pad.PAD_KEYS : KEYS).map(([k, t]) => { const d = el('div'); d.append(el('b', '', k), ' ' + t); return d; })); drawKeys();
 
 // ---------------------------------------------------------------- input
@@ -150,7 +151,7 @@ addEventListener('beforeunload', e => { if (G) e.preventDefault(); });
 function buttons() {
   const k = c => keys.has(c); if (!playing()) return 0; if (PAD.on && !locked) return Pad.buttons(G.u);
   return (k('KeyW') || k('ArrowUp') ? BTN.F : 0) | (k('KeyS') || k('ArrowDown') ? BTN.B : 0) | (k('KeyA') || k('ArrowLeft') ? BTN.L : 0) | (k('KeyD') || k('ArrowRight') ? BTN.R : 0) | (k('Space') ? BTN.JUMP : 0) | (k('KeyC') ? BTN.CROUCH : 0) | (k('ShiftLeft') || k('ShiftRight') ? BTN.SPRINT : 0)
-    | (mouse.l ? BTN.FIRE : 0) | (mouse.r ? BTN.ADS : 0) | (k('KeyR') ? BTN.RELOAD : 0) | (k('KeyG') ? BTN.GREN : 0) | (k('KeyF') ? BTN.USE : 0) | (k('KeyX') ? BTN.PLATE : 0);
+    | (mouse.l ? BTN.FIRE : 0) | (mouse.r ? BTN.ADS : 0) | (k('KeyR') ? BTN.RELOAD : 0) | (k('KeyG') ? BTN.GREN : 0) | (k('KeyF') ? BTN.USE : 0) | (k('KeyX') || k('Digit4') && !G.shop ? BTN.PLATE : 0);
 }
 
 // ---------------------------------------------------------------- partita
@@ -193,7 +194,7 @@ const ev = {
   msg(t) { H.msg(t); A.play('msg'); }, got(t) { H.got(t); A.play('got'); },
   s(id, w, x, y, z, body) {
     const e = G.ents.get(id), b = V(x, y, z); if (!e || !e.ch.root.visible) return; const a = e.ch.muzzle(V()); e.ch.kick = 1; cur.fx.tracer(a, b); cur.fx.flash(a, 1); A.play('shot', { pos: a.toArray(), range: w === 4 ? 130 : 85, arg: w });
-    const d = b.clone().sub(a).normalize(); if (body) { cur.fx.impact(b, d.clone().negate(), true); for (const [i, q] of G.ents) if (q !== e && q.pos && Math.hypot(q.pos.x - x, q.pos.z - z) < .8) { groan(i, q); break; } } else hitWall(b, d); if (e.team !== G.team) G.shots.push({ x: a.x, z: a.z, t: performance.now() });
+    const d = b.clone().sub(a).normalize(); if (body) { cur.fx.impact(b, d.clone().negate(), true); for (const [i, q] of G.ents) if (q !== e && q.pos && Math.hypot(q.pos.x - x, q.pos.z - z) < .8) { groan(i, q); break; } } else hitWall(b, d); if (e.team !== G.team) G.shots.push({ x: a.x, z: a.z, y: a.y - 1.4, t: performance.now() });
   },
   hit(id, dmg, head, dead, ar, x, y, z) { H.hit(head, dead); A.play(dead ? 'kill' : head ? 'head' : 'hit'); cur.fx.impact(V(x, y, z), V(0, 1, 0), !ar); if (!dead) groan(id, G.ents.get(id)); },
   ow(x, z) { H.hurtFrom(x, z); A.play('ow'); G.kick += .012; const t = performance.now(); if (t > (G.ouch || 0) && G.p.hp > 0) { G.ouch = t + 1500; A.voice('hurt', G.me, { gain: .45 }); } },
@@ -204,9 +205,9 @@ const ev = {
     if (e) {
       G.ents.delete(id); const c = e.ch, k = by === G.me ? G.p : G.ents.get(by)?.pos, dx = k ? x - k.x : -Math.sin(yaw), dz = k ? z - k.z : -Math.cos(yaw), d = Math.hypot(dx, dz) || 1, front = -Math.sin(yaw) * dx - Math.cos(yaw) * dz < 0, kind = head ? 0 : w === 3 || w === 4 || w === -2 ? 1 : Math.random() * 3 | 0;
       c.root.position.set(x, y, z); let L = [.35, .9, .45][kind]; while (L > 0 && !cur.world.free(x + dx / d * (L + .5), y + .45, z + dz / d * (L + .5), 1, .25)) L -= .15; L = Math.max(0, L);
-      c.die(front, kind, V(dx / d * L, 0, dz / d * L)); c.root.visible = true; G.corpses.push({ ch: c, t: 0, id }); if (G.corpses.length > [12, 20, 30][cfg.q]) dropBody(G.corpses.shift());
+      c.hideGun = c.gid !== 0; c.die(front, kind, V(dx / d * L, 0, dz / d * L)); c.root.visible = true; G.corpses.push({ ch: c, t: 0, id }); if (G.corpses.length > [12, 20, 30][cfg.q]) dropBody(G.corpses.shift());
     }
-    if (id === G.me) { G.dead = { bn, by, w }; G.shop = false; }
+    if (id === G.me) { G.dead = { bn, by, w, x }; G.shop = false; }
   },
   down(id, by) { H.msg(id === G.me ? 'Sei a terra! Aspetta che un compagno ti rianimi' : `${nameOf(id)} è a terra`); }, up(id) { H.msg(id === G.me ? 'Sei di nuovo in piedi' : `${nameOf(id)} è di nuovo in piedi`); },
   'it+'(r) { addItem(r); }, 'it-'(id) { const i = G.items.get(id); if (i) { G.group.remove(i.o); G.items.delete(id); } },
@@ -318,14 +319,14 @@ function frame(dt, now) {
     const a = G.acc / TICK, r = G.prev; G.err.multiplyScalar(Math.exp(-14 * dt)); const e = eye(p); G.ey += (e - G.ey) * k12; G.land *= Math.exp(-9 * dt);
     const x = r.x + (p.x - r.x) * a + G.err.x, z = r.z + (p.z - r.z) * a + G.err.z, y = r.y + (p.y - r.y) * a + G.err.y; G.sy = G.sy === undefined || Math.abs(G.sy - y) > 1 || !p.gd ? y : G.sy + (y - G.sy) * Math.min(1, dt * 18);
     cam.position.set(x, G.sy + G.ey - G.land, z); G.tilt += ((p.sl > 0 ? .07 : p.dn ? .22 : 0) - G.tilt) * k12; G.shake = (G.shake || 0) * Math.exp(-5 * dt); const s = G.shake;
-    cam.rotation.set(G.pitch + (Math.random() - .5) * s, G.yaw + (Math.random() - .5) * s, G.tilt); me = { x, z, yaw: G.yaw };
+    cam.rotation.set(G.pitch + (Math.random() - .5) * s, G.yaw + (Math.random() - .5) * s, G.tilt); me = { x, z, y: p.y, yaw: G.yaw };
   } else {
     const t = G.sp && G.ents.get(G.sp); if (t?.pos) { const s = t.pos; tmp.set(s.x, s.y + 1.7, s.z); const [dx, dy, dz] = dirOf(G.yaw, G.pitch), d = Math.min(3.4, cur.world.ray(tmp.x, tmp.y, tmp.z, -dx, -dy, -dz, 3.6).t - .2); cam.position.set(tmp.x - dx * d, Math.max(s.y + .3, tmp.y - dy * d), tmp.z - dz * d); } else cam.position.y += (p.y + 2.6 - cam.position.y) * dt * 2;
-    cam.rotation.set(G.pitch, G.yaw, 0); me = { x: cam.position.x, z: cam.position.z, yaw: G.yaw }; hp = 100;
+    cam.rotation.set(G.pitch, G.yaw, 0); me = { x: cam.position.x, z: cam.position.z, y: cam.position.y - 1.6, yaw: G.yaw }; hp = 100;
   }
   const fov = G.alive ? cfg.fov + (cfg.fov * wd.fov - cfg.fov) * G.ads + (p.sp ? 4 : 0) : cfg.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 18); cam.updateProjectionMatrix(); }
   { // l'occhio si adatta a chi entra al chiuso
-    const c = cam.position, up = cur.world.ray(c.x, c.y, c.z, 0, 1, 0, 14).hit ? 1.2 : .74; G.ex0 = (G.ex0 ?? up) + (up - (G.ex0 ?? up)) * Math.min(1, dt * 2.2); renderer.toneMappingExposure = G.ex0; vs.environmentIntensity = up > 1 ? .5 : .9; vsun.visible = up < 1;
+    const c = cam.position, up = cur.world.ray(c.x, c.y, c.z, 0, 1, 0, 14).hit ? 1.2 : .74; G.ex0 = (G.ex0 ?? up) + (up - (G.ex0 ?? up)) * Math.min(1, dt * 2.2); renderer.toneMappingExposure = G.ex0; if (cur.map.ship) { vs.environmentIntensity = .9; vsun.visible = !cur.world.ray(c.x, c.y, c.z, -.62, .44, .6, 90).hit; } else { vs.environmentIntensity = up > 1 ? .5 : .9; vsun.visible = up < 1; }
   }
   cam.updateMatrixWorld(); A.listener(cam.position.x, cam.position.y, cam.position.z, G.yaw); cur.follow(cam.position, QL[cfg.q]);
   // elicotteri
@@ -359,19 +360,19 @@ function frame(dt, now) {
   H.clock(G.ends - (now - G.off)); const kills = id => G.roster.find(r => r[0] === id)?.[3] ?? 0;
   if (G.mode === 'tdm') H.scores(String(G.score[G.team] ?? 0), String(G.score[1 - G.team] ?? 0)); else if (G.mode === 'ffa') H.scores(String(kills(G.me)), String(Math.max(0, ...G.roster.filter(r => r[0] !== G.me).map(r => r[3])))); else H.scores('', '');
   const u = G.alive && !G.shop && G.u; H.prompt(u ? HINT[u[0]](u) : '', u && ['it', 'shop'].includes(u[0]) ? null : u?.[2]);
-  if (G.shop && (!G.alive || !cur.map.shops.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 4))) G.shop = false; const sk = G.shop ? p.cash + '|' + (PAD.on ? G.si || 0 : -1) : null; if (sk !== G.sk) { G.sk = sk; H.shop(G.shop ? p.cash : null, PAD.on ? G.si || 0 : -1); }
-  if (!G.alive) H.state(G.dead ? (G.dead.bn && G.dead.by !== G.me ? `Eliminato da ${G.dead.bn}` : 'Sei fuori') : G.dmz ? 'Estratto' : '', G.dmz ? (G.sp ? `Stai guardando ${nameOf(G.sp)}` : '') : G.resp !== undefined ? `Rientro tra ${G.resp}` : ''); else if (p.dn) H.state('A terra', 'Striscia verso un compagno'); else if (ws?.readyState === 1) H.state('');
+  if (G.shop && (!G.alive || !cur.map.shops.some(([x, z, y]) => Math.hypot(x - p.x, z - p.z) < 4 && Math.abs((y ?? p.y) - p.y) < 2))) G.shop = false; const sk = G.shop ? p.cash + '|' + (PAD.on ? G.si || 0 : -1) : null; if (sk !== G.sk) { G.sk = sk; H.shop(G.shop ? p.cash : null, PAD.on ? G.si || 0 : -1); }
+  if (!G.alive) H.state(G.dead ? (G.dead.bn && G.dead.by !== G.me ? `Eliminato da ${G.dead.bn}` : G.dead.w === -3 ? 'Uomo in mare' : 'Sei fuori') : G.dmz ? 'Estratto' : '', G.dmz ? (G.sp ? `Stai guardando ${nameOf(G.sp)}` : '') : G.resp !== undefined ? `Rientro tra ${G.resp}` : ''); else if (p.dn) H.state('A terra', 'Striscia verso un compagno'); else if (ws?.readyState === 1) H.state('');
   const dots = [], mates = [];
   for (const r of G.roster) if (r[2] === G.team && r[0] !== G.me && G.mode !== 'ffa') {
-    const e = G.ents.get(r[0]), s = e?.pos, dn = s && s.fl & FLAG.DOWN; mates.push({ name: r[1], st: r[5], dn: !!dn, hp: s ? s.hp : 0 }); if (!s) continue; dots.push({ x: s.x, z: s.z, c: dn ? '#ff7a52' : '#7fd0c8', pin: 1, n: r[1] });
+    const e = G.ents.get(r[0]), s = e?.pos, dn = s && s.fl & FLAG.DOWN; mates.push({ name: r[1], st: r[5], dn: !!dn, hp: s ? s.hp : 0 }); if (!s) continue; dots.push({ x: s.x, z: s.z, y: s.y, c: dn ? '#ff7a52' : '#7fd0c8', pin: 1, n: r[1] });
     const a = project(s.x, s.y + (dn ? 1 : 2.15), s.z); H.label('m' + r[0], dn ? 'down' : 'ally', r[1] + (dn ? ' · a terra' : ''), a?.[0], a?.[1], !!a && r[0] !== G.sp);
   }
   H.squad(mates); const marks = [];
   const bear = (x, z) => ((Math.atan2(x - me.x, -(z - me.z)) * 180 / Math.PI) + 360) % 360;
-  G.pings = G.pings.filter(q => now - q.t < 7000); for (const q of G.pings) { const a = project(q.x, q.y + .3, q.z), d = Math.hypot(q.x - me.x, q.z - me.z); H.label('p' + q.id, q.foe ? 'foe' : 'ping', `${q.foe ? 'Nemico' : 'Qui'} ${Math.round(d)} m`, a?.[0], a?.[1], !!a); dots.push({ x: q.x, z: q.z, c: q.foe ? '#ff7a52' : '#f2b632', pin: 1 }); marks.push([bear(q.x, q.z), q.foe ? '#ff7a52' : '#f2b632']); }
+  G.pings = G.pings.filter(q => now - q.t < 7000); for (const q of G.pings) { const a = project(q.x, q.y + .3, q.z), d = Math.hypot(q.x - me.x, q.z - me.z); H.label('p' + q.id, q.foe ? 'foe' : 'ping', `${q.foe ? 'Nemico' : 'Qui'} ${Math.round(d)} m`, a?.[0], a?.[1], !!a); dots.push({ x: q.x, z: q.z, y: q.y, c: q.foe ? '#ff7a52' : '#f2b632', pin: 1 }); marks.push([bear(q.x, q.z), q.foe ? '#ff7a52' : '#f2b632']); }
   if (G.dmz) {
-    cur.map.extracts.forEach(([x, z, n], i) => { const e = G.ex[i], d = Math.hypot(x - me.x, z - me.z), left = Math.max(0, Math.ceil((e.until - (now - G.off)) / 1e3)), t = e.st === 1 ? `arriva tra ${left}` : e.st === 2 ? `parte tra ${left}` : e.st === 3 ? 'non disponibile' : ''; dots.push({ x, z, c: e.st === 3 ? '#8b8f8c' : '#cfe88f', pin: 1, n: n + (t ? ` · ${t}` : '') }); marks.push([bear(x, z), '#cfe88f']); if (d < 60 || e.st === 1 || e.st === 2) { const a = project(x, cur.map.gy(x, z) + 3.2, z); H.label('x' + i, 'ext', `${n} ${Math.round(d)} m${t ? ' · ' + t : ''}`, a?.[0], a?.[1], !!a); } });
-    for (const [x, z] of cur.map.shops) dots.push({ x, z, c: '#c4512f', n: G.map ? 'Distributore' : '' }); for (const b of G.boxes) if (b?.t === 'drop' && !b.open) dots.push({ x: b.x, z: b.z, c: '#ff8a4d', pin: 1, n: 'Rifornimenti' });
+    cur.map.extracts.forEach(([x, z, n], i) => { const e = G.ex[i], d = Math.hypot(x - me.x, z - me.z), left = Math.max(0, Math.ceil((e.until - (now - G.off)) / 1e3)), t = e.st === 1 ? `arriva tra ${left}` : e.st === 2 ? `parte tra ${left}` : e.st === 3 ? 'non disponibile' : ''; dots.push({ x, z, y: cur.map.gy(x, z), c: e.st === 3 ? '#8b8f8c' : '#cfe88f', pin: 1, n: n + (t ? ` · ${t}` : '') }); marks.push([bear(x, z), '#cfe88f']); if (d < 60 || e.st === 1 || e.st === 2) { const a = project(x, cur.map.gy(x, z) + 3.2, z); H.label('x' + i, 'ext', `${n} ${Math.round(d)} m${t ? ' · ' + t : ''}`, a?.[0], a?.[1], !!a); } });
+    for (const [x, z, y] of cur.map.shops) dots.push({ x, z, y, c: '#c4512f', n: G.map ? 'Distributore' : '' }); for (const b of G.boxes) if (b?.t === 'drop' && !b.open) dots.push({ x: b.x, z: b.z, y: b.y, c: '#ff8a4d', pin: 1, n: 'Rifornimenti' });
   }
   G.shots = G.shots.filter(s => now - s.t < 1500); if (now - miniAt > 66) { miniAt = now; const all = [...dots, ...G.shots.filter(s => Math.hypot(s.x - me.x, s.z - me.z) < 70).map(s => ({ ...s, c: '#ff4a2a' }))]; H.minimap(me, all); H.compass(G.yaw, marks); if (G.map) H.bigmap(me, dots, cur.map.pois); H.sweep(); }
   H.net(`${Math.round(ping)} ms · ${Math.round(fps)} fps`);
@@ -386,7 +387,7 @@ function adapt(now) { // prima scende la risoluzione, poi la qualita'
   const d = fps < 50 ? Math.max(cfg.q ? .6 : .75, dyn - .1) : fps > 57 && dyn < 1 ? Math.min(1, dyn + .05) : dyn; if (d !== dyn) { dyn = d; resize(); } }
 function loop(now) {
   requestAnimationFrame(loop); now = performance.now(); const dt = Math.min(.25, (now - last) / 1000) || .001; last = now; fps += (1 / dt - fps) * .05; frameN++; adapt(now);
-  const was = PAD.on; Pad.poll(); if (PAD.on !== was) { document.body.classList.toggle('pad', PAD.on); $('#prompt kbd').textContent = PAD.on ? 'X' : 'F'; drawKeys(); if (G && !PAD.on && !locked) pause(true); }
+  const was = PAD.on; Pad.poll(); if (PAD.on !== was) { document.body.classList.toggle('pad', PAD.on); $('#prompt kbd').textContent = PAD.on ? 'X' : 'F'; $('#plh kbd').textContent = PAD.on ? 'LB' : 'X'; drawKeys(); if (G && !PAD.on && !locked) pause(true); }
   if (G && PAD.on && locked) document.exitPointerLock(); // si passa dal mouse al controller
   if (!G || paused) Pad.menu(now, () => { if (G && paused) pause(false); });
   if (G) return frame(dt, now);

@@ -1,7 +1,7 @@
 // Controller (mappatura standard, Xbox): lettura, comandi di gioco, navigazione nei menu, aiuto alla mira.
 import { BTN } from '/shared/defs.js';
 
-export const PAD_KEYS = [['Stick sin.', 'muovi'], ['Stick destro', 'guarda'], ['RT', 'spara'], ['LT', 'mira'], ['A', 'salta'], ['B', 'accovacciati, in corsa scivola'], ['X', 'ricarica, tieni per interagire'], ['Y', 'cambia arma'], ['LB', 'piastra (tieni)'], ['RB', 'granata'], ['L3', 'corri'], ['R3', 'segnala'], ['Croce su', 'pistola'], ['Croce giù', 'mappa'], ['View', 'punteggi'], ['Menu', 'pausa']];
+export const PAD_KEYS = [['Stick sin.', 'muovi'], ['Stick destro', 'guarda'], ['RT', 'spara'], ['LT', 'mira'], ['A', 'salta'], ['B', 'accovacciati, in corsa scivola'], ['X', 'ricarica; vicino a un\'arma o cassa, raccogli'], ['Y', 'cambia arma'], ['LB', 'metti piastra'], ['RB', 'granata'], ['L3', 'corri'], ['R3', 'segnala'], ['Croce su', 'pistola'], ['Croce giù', 'mappa'], ['View', 'punteggi'], ['Menu', 'pausa']];
 export const P = { on: false, connected: false, lx: 0, ly: 0, rx: 0, ry: 0, crouch: false, sprint: false, btn: 0 };
 const now = [], old = []; let gp = null, useLock = false;
 export const down = i => !!now[i], hit = i => !!now[i] && !old[i], up = i => !now[i] && !!old[i];

@@ -1,5 +1,5 @@
 // Interfaccia di gioco. Tutti i testi altrui passano da textContent.
-import { WEAPONS, TIERS, VALS, SHOP, MAX_PLATES } from '/shared/defs.js';
+import { WEAPONS, TIERS, VALS, SHOP, MAX_PLATES, MAX_ARMOR } from '/shared/defs.js';
 import { teamCol } from './ents.js';
 
 const $ = s => document.querySelector(s);
@@ -10,7 +10,7 @@ const sty = (e, k, v) => { const m = (e._s ??= {}); if (m[k] !== v) { m[k] = v; 
 const temp = (box, e, ms, max = 5) => { box.append(e); while (box.children.length > max) box.firstChild.remove(); setTimeout(() => e.remove(), ms); };
 export const money = v => '$' + String(v).replace(/\B(?=(\d{3})+$)/g, '.');
 
-const E = {}; for (const id of ['cross', 'hitm', 'scope', 'vig', 'dirs', 'sa', 'sb', 'clock', 'squad', 'feed', 'msgs', 'prompt', 'gots', 'hpn', 'kit', 'bag', 'wn', 'slots', 'state', 'shop', 'board', 'labels', 'net']) E[id] = $('#' + id);
+const E = {}; for (const id of ['cross', 'hitm', 'scope', 'vig', 'dirs', 'sa', 'sb', 'clock', 'squad', 'feed', 'msgs', 'prompt', 'gots', 'hpn', 'kit', 'bag', 'wn', 'slots', 'state', 'shop', 'board', 'labels', 'net', 'plh']) E[id] = $('#' + id);
 const arm = [...document.querySelectorAll('#arm b')], hpb = $('#hp b'), an = $('#an strong'), res = $('#an span'), pi = $('#prompt i'), pb = $('#prompt i b'), pt = $('#prompt span'), ci = document.querySelectorAll('#cross i');
 
 export function reset() { for (const k of ['feed', 'msgs', 'gots', 'labels', 'squad', 'dirs', 'slots', 'bag']) E[k].replaceChildren(); labels.clear(); slotKey = bagKey = sqKey = ''; E.shop.hidden = E.board.hidden = true; $('#bigmap').hidden = true; $('#gchat ol').replaceChildren(); }
@@ -18,7 +18,7 @@ export const msg = t => temp(E.msgs, el('div', '', t), 4000, 3);
 export const got = t => temp(E.gots, el('div', '', t), 1800, 4);
 export function feed(vn, vt, bn, bt, w, head, mine) {
   const li = el('li'); const n = (x, t) => el('span', t === mine ? 'a' : 'f', x);
-  if (bn) li.append(n(bn, bt), el('small', '', (w >= 0 ? WEAPONS[w].name : w === -2 ? 'granata' : 'colpo di grazia') + (head ? ' · testa' : ''))); li.append(n(vn, vt)); if (!bn) li.append(el('small', '', 'eliminato')); temp(E.feed, li, 6000, 6);
+  if (bn) li.append(n(bn, bt), el('small', '', (w >= 0 ? WEAPONS[w].name : w === -2 ? 'granata' : 'colpo di grazia') + (head ? ' · testa' : ''))); li.append(n(vn, vt)); if (!bn) li.append(el('small', '', w === -3 ? 'uomo in mare' : 'eliminato')); temp(E.feed, li, 6000, 6);
 }
 let hitA = 0;
 export function hit(head, dead) { hitA = dead ? 1.6 : 1; E.hitm.style.color = dead ? '#ff5a35' : head ? '#f2b632' : '#fff'; }
@@ -27,7 +27,14 @@ export function hurtFrom(x, z) { const i = el('i'); E.dirs.append(i); dirs.push(
 let vigA = 0;
 
 let slotKey = '', bagKey = '', sqKey = '';
+const plb = $('#plh i b'), pls = $('#plh span');
+/** Invito a montare le piastre, sempre visibile finche' ne serve una. */
+function plates(s) {
+  const on = !s.dn && s.hp > 0 && s.pl > 0 && s.ar < MAX_ARMOR; sty(E.plh, 'visibility', on || s.pt > 0 ? 'visible' : 'hidden'); if (!on && !s.pt) return;
+  set(pls, s.pt > 0 ? 'Monti la piastra…' : `Metti piastra (${s.pl})`); sty(plb, 'width', Math.min(100, s.pt / 1.1 * 100 | 0) + '%'); E.plh.classList.toggle('low', s.ar <= 50);
+}
 export function vitals(s, dmz) {
+  plates(s);
   arm.forEach((b, i) => sty(b, 'width', Math.max(0, Math.min(1, (s.ar - i * 50) / 50)) * 100 + '%'));
   sty(hpb, 'width', Math.max(0, s.hp) + '%'); hpb.parentNode.classList.toggle('low', s.hp < 35); set(E.hpn, String(Math.max(0, Math.ceil(s.hp))));
   set(E.kit, `${s.pl}/${MAX_PLATES} piastre · ${s.gr} granate`);
@@ -76,27 +83,41 @@ export function sweep() { const n = performance.now(); for (const [k, l] of labe
 export const net = t => set(E.net, t);
 
 // --- mappa
-let base, K, HX, HZ; const mini = $('#mini').getContext('2d'), big = $('#bigmap canvas').getContext('2d'), cmp = $('#compass canvas').getContext('2d');
+let bases, K, HX, HZ, LV; const mini = $('#mini').getContext('2d'), big = $('#bigmap canvas').getContext('2d'), cmp = $('#compass canvas').getContext('2d');
 export function setMap(m) {
-  HX = m.hx; HZ = m.hz; K = Math.min(8, 960 / (HX * 2)); base = document.createElement('canvas'); base.width = HX * 2 * K; base.height = HZ * 2 * K; const g = base.getContext('2d');
+  HX = m.ship ? 59 : m.hx; HZ = m.ship ? 22 : m.hz; K = Math.min(8, 960 / (HX * 2)); LV = m.levels; bases = (LV ?? [null]).map(y => draw(m, y));
+}
+/** Indice del ponte su cui si trova la quota y. */
+const deck = y => { let r = 0; if (LV && y !== undefined) for (let i = 0; i < LV.length; i++) if (y > LV[i] - .8) r = i; return r; };
+const off = (me, d) => LV && d.y !== undefined && deck(d.y) !== deck(me.y) ? Math.sign(d.y - me.y) : 0;
+function draw(m, L) {
+  const base = document.createElement('canvas'); base.width = HX * 2 * K; base.height = HZ * 2 * K; const g = base.getContext('2d');
   const R = (x0, z0, w, d) => g.fillRect((x0 + HX) * K, (z0 + HZ) * K, Math.max(1, w * K), Math.max(1, d * K));
   g.fillStyle = '#7f7a59'; g.fillRect(0, 0, 9999, 9999);
   for (const f of m.flats) { g.fillStyle = f.mat === 'asphalt' ? '#4f4b45' : f.mat === 'dirt' ? '#988a69' : '#857f74'; R(f.x - f.w / 2, f.z - f.d / 2, f.w, f.d); }
+  if (L !== null) { deckPlan(m, L, g, R); return base; }
   if (m.floors) { g.fillStyle = '#2b2925'; g.fillRect(0, 0, 9999, 9999); for (const b of m.floors) { const k = 96 + b.y1 * 14 | 0; g.fillStyle = `rgb(${k},${k * .95 | 0},${k * .85 | 0})`; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); } }
   for (const b of [...m.boxes].sort((a, c) => a.y1 - c.y1)) { if (b.y1 < .4 || b.k === 'f' || b.k === 'v' || b.roof) continue; if (m.floors) { const y = m.gy((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); if (b.y0 > y + 2 || b.y1 < y + .5) continue; } if (!b.mat) { g.fillStyle = b.y1 > 4 ? 'rgba(160,150,125,.9)' : 'rgba(70,72,50,.8)'; } else g.fillStyle = b.mat === 'metal' || b.mat === 'cont' ? b.col : b.y1 > 3 ? '#cbbd9f' : '#5d564a'; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); }
+  return base;
+}
+/** Pianta di un ponte: pavimenti di quella quota, paratie e oggetti ad altezza d'uomo. */
+function deckPlan(m, L, g, R) {
+  g.fillStyle = '#1d333a'; g.fillRect(0, 0, 9999, 9999); g.fillStyle = '#2b2925'; for (const b of m.boxes) if (b.hull) R(b.x0, Math.min(0, b.z0), 1, Math.abs(b.z0 + b.z1) / 2);
+  for (const b of m.floors) if (b.y1 > L - .5 && b.y1 < L + 1.5) { g.fillStyle = b.y1 > L + .5 ? '#a89a7c' : '#8f8774'; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); }
+  for (const b of m.boxes) { if (b.vis || b.hull) continue; if (b.step) { if (b.y1 > L && b.y1 < L + 3.1) { g.fillStyle = `rgba(242,182,50,${.35 + (b.y1 - L) * .15})`; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); } continue; } if (b.y0 > L + 1.6 || b.y1 < L + .75) continue; g.fillStyle = b.thin ? '#6b6456' : !b.mat ? 'rgba(70,72,62,.85)' : b.mat === 'cont' ? b.col : b.y1 > L + 1.5 ? '#efe4c8' : '#5d564a'; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); }
 }
 export function minimap(me, dots) {
-  const g = mini, S = 200, z = HX > 60 ? 1.7 : HX > 40 ? 2.3 : 3; g.save(); g.clearRect(0, 0, S, S); g.translate(S / 2, S / 2); g.rotate(me.yaw); g.scale(z / K, z / K); g.translate(-(me.x + HX) * K, -(me.z + HZ) * K); g.drawImage(base, 0, 0); g.restore();
+  const g = mini, S = 200, sea = LV && '#1d333a', z = LV ? 3.2 : HX > 60 ? 1.7 : HX > 40 ? 2.3 : 3; g.save(); g.clearRect(0, 0, S, S); if (sea) { g.fillStyle = sea; g.fillRect(0, 0, S, S); } g.translate(S / 2, S / 2); g.rotate(me.yaw); g.scale(z / K, z / K); g.translate(-(me.x + HX) * K, -(me.z + HZ) * K); g.drawImage(bases[deck(me.y)], 0, 0); g.restore();
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw);
-  for (const d of dots) { let x = (d.x - me.x) * z, y = (d.z - me.z) * z; [x, y] = [x * c - y * s, x * s + y * c]; const r = Math.hypot(x, y); if (r > 90) { if (!d.pin) continue; x *= 90 / r; y *= 90 / r; } dot(g, S / 2 + x, S / 2 + y, d, 1); }
+  for (const d of dots) { let x = (d.x - me.x) * z, y = (d.z - me.z) * z; [x, y] = [x * c - y * s, x * s + y * c]; const r = Math.hypot(x, y); if (r > 90) { if (!d.pin) continue; x *= 90 / r; y *= 90 / r; } dot(g, S / 2 + x, S / 2 + y, d, 1, off(me, d)); }
   tri(g, S / 2, S / 2, 0, '#f3ead8', 6);
 }
 const tri = (g, x, y, a, c, r) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = c; g.beginPath(); g.moveTo(0, -r * 1.2); g.lineTo(r * .8, r); g.lineTo(0, r * .5); g.lineTo(-r * .8, r); g.fill(); g.restore(); };
-const dot = (g, x, y, d, k) => { g.fillStyle = d.c; g.strokeStyle = '#1f1a16'; g.lineWidth = 1.5; g.beginPath(); d.pin ? g.rect(x - 5 * k, y - 5 * k, 10 * k, 10 * k) : g.arc(x, y, 4 * k, 0, 7); g.fill(); g.stroke(); };
+const dot = (g, x, y, d, k, up = 0) => { if (up) { g.globalAlpha = .85; tri(g, x, y, up > 0 ? 0 : Math.PI, d.c, 6 * k); g.globalAlpha = 1; return; } g.fillStyle = d.c; g.strokeStyle = '#1f1a16'; g.lineWidth = 1.5; g.beginPath(); d.pin ? g.rect(x - 5 * k, y - 5 * k, 10 * k, 10 * k) : g.arc(x, y, 4 * k, 0, 7); g.fill(); g.stroke(); };
 export function bigmap(me, dots, pois) {
-  const g = big, W = 960, k = W / (HX * 2), oy = (W - HZ * 2 * k) / 2; g.clearRect(0, 0, W, W); g.drawImage(base, 0, oy, W, HZ * 2 * k); g.font = '700 22px "Saira Condensed",sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#1f1a16';
+  const g = big, W = 960, k = W / (HX * 2), oy = (W - HZ * 2 * k) / 2; g.clearRect(0, 0, W, W); g.drawImage(bases[deck(me.y)], 0, oy, W, HZ * 2 * k); if (LV) { g.font = '700 26px "Saira Condensed",sans-serif'; g.textAlign = 'center'; g.fillStyle = '#f3ead8'; g.fillText(['Stiva e macchine', 'Ponte inferiore', 'Coperta', 'Alloggi e castello', 'Plancia'][deck(me.y)], W / 2, oy - 14); } g.font = '700 22px "Saira Condensed",sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#1f1a16';
   const X = x => (x + HX) * k, Y = z => (z + HZ) * k + oy; const T = (t, x, y, c) => { g.lineWidth = 4; g.strokeStyle = '#1f1a16'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
-  for (const [n, x, z] of pois) T(n, X(x), Y(z), '#f3ead8'); for (const d of dots) { dot(g, X(d.x), Y(d.z), d, 1.5); if (d.n) T(d.n, X(d.x), Y(d.z) - 13, d.c); } tri(g, X(me.x), Y(me.z), -me.yaw, '#fff', 11);
+  for (const [n, x, z, y] of pois) if (y === undefined || deck(y) === deck(me.y)) T(n, X(x), Y(z), '#f3ead8'); for (const d of dots) { dot(g, X(d.x), Y(d.z), d, 1.5, off(me, d)); if (d.n && (d.pin || !off(me, d))) T(d.n, X(d.x), Y(d.z) - (LV && d.pin ? -34 : 13), d.c); } tri(g, X(me.x), Y(me.z), -me.yaw, '#fff', 11);
 }
 export function compass(yaw, marks) {
   const g = cmp, W = 520, deg = ((-yaw * 180 / Math.PI) % 360 + 360) % 360, k = 3.6; g.clearRect(0, 0, W, 34); g.textAlign = 'center'; g.font = '700 19px "Saira Condensed",sans-serif';

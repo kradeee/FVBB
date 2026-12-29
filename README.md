@@ -7,20 +7,22 @@ Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo
 - **Estrazione**: due squadre da 3 su una mappa con bot. Si aprono casse, si raccoglie bottino, si compra al distributore, si chiama l'elicottero. Conta solo ciò che si porta fuori. A terra si può essere rianimati.
 - **Deathmatch a squadre** e **Tutti contro tutti**: rientro automatico. I posti vuoti possono andare ai bot.
 
-Le mappe si scelgono nella stanza: **Città fantasma** (104×116 m, per tutte le modalità, predefinita), **Porto Cenere** (240×240 m, solo Estrazione), **Molo 7** (solo deathmatch).
+Le mappe si scelgono nella stanza: **Nave mercantile** (112 m, cinque ponti collegati da scale: stive, sala macchine, alloggi, plancia, coperta; per tutte le modalità, predefinita; chi cade in mare è eliminato), **Città fantasma** (104×116 m, per tutte le modalità), **Porto Cenere** (240×240 m, solo Estrazione), **Molo 7** (solo deathmatch).
 
 ## Comandi
+
+X (o 4) monta una piastra con un tocco, tenendo premuto continua con le altre; F raccoglie le armi lasciate a terra da chi muore, in tutte le modalità.
 
 Mouse e tastiera, oppure un controller Xbox (o compatibile con la mappatura standard del browser). Dopo averlo collegato basta premere un tasto: funziona anche nei menu. L'elenco completo dei tasti è nella schermata di pausa, insieme a sensibilità e aiuto alla mira.
 
 | Controller | Azione | Controller | Azione |
 |---|---|---|---|
-| Stick sinistro | muovi | LB (tieni) | piastra |
+| Stick sinistro | muovi | LB | metti una piastra |
 | Stick destro | guarda | RB | granata |
 | RT / LT | spara / mira | L3 / R3 | corri / segnala |
 | A | salta | Croce su | pistola |
 | B | accovacciati, in corsa scivola | Croce giù | mappa |
-| X | ricarica, tieni per interagire | View | punteggi |
+| X | ricarica; vicino a un'arma o a una cassa, raccogli | View | punteggi |
 | Y | cambia arma | Menu | pausa |
 
 ## Avvio in locale
@@ -45,6 +47,8 @@ Usa una sola istanza: le stanze vivono in memoria. Un riavvio del server chiude 
 |---|---|
 | `shared/defs.js` | armi, prezzi, tempi: il bilanciamento si tocca qui |
 | `shared/map.js` | le tre mappe |
+| `shared/ship.js` | pianta della nave: ponti, paratie, scale, luci, arredi |
+| `tools/bake-ship.mjs` | ricalcola la luce degli interni della nave: va rilanciato quando cambia la pianta |
 | `shared/ghost.js` | collisioni della Città fantasma, ricavate dal modello |
 | `public/js/reload.js` | animazioni di ricarica: tempi, mano sinistra, pezzi mobili delle armi |
 | `shared/sim.js` | movimento, armi e collisioni, identici su client e server |
@@ -93,6 +97,22 @@ Personaggi, armi, mezzi ed edifici vengono da Sketchfab, scaricati dalla raccolt
 - [Old Industrial Building](https://sketchfab.com/3d-models/0dafa7aaadfd4666bb4a32776c84b14e) di Hrvoje Wächter
 - [Cargo ship](https://sketchfab.com/3d-models/b7c97df584824ca682d26daabf401f87) di hungry_drifter
 - [Russian Transport Heli](https://sketchfab.com/3d-models/ab981d28f7124a489cd1b1992b2e467b) di SpatialNeglect
+- [CAT G3512B Gas Petroleum Engine](https://sketchfab.com/3d-models/dc4a1cfb098448c0bcffa778a423efe5) di flatform
+- [Turbine Dynamo](https://sketchfab.com/3d-models/9516f30128144715b34423902040619e) di al0sral0
+- [Control Panel](https://sketchfab.com/3d-models/c0970b731fea45ec97f403a969988904) di HPrendering
+- [Control Panel](https://sketchfab.com/3d-models/b9e315202e8142f9ae4bfaf18665f588) di boriseviav
+- [Military Bunk Bed](https://sketchfab.com/3d-models/03fa59009cb344ee9241128bad9bba13) di KurtSteiner
+- [Bunker Door](https://sketchfab.com/3d-models/153c7436da9b47e59f7539c1c54104f1) di Skotcher
+- [Fire Extinguisher](https://sketchfab.com/3d-models/5676b179b3b744c0aaae53a3dcea2300) di loichuet1
+- [Freebie - Game Art: Vintage Fuse Box](https://sketchfab.com/3d-models/4109ae3e180d4ed8b3427fe6a97d58b6) di filip.alecsandru
+- [Locker](https://sketchfab.com/3d-models/41f55ae53fca41c3b861cebe5244b5dd) di neverfollow81
+- [Bulkhead Lamp (Game Ready)](https://sketchfab.com/3d-models/c7ecba33758a46c78537c1c9e6161aeb) di umut2010
+- [porthole](https://sketchfab.com/3d-models/d846d2f02d70495e9d7e2beb3841d8d2) di 1008546
+- [Assault Boat](https://sketchfab.com/3d-models/0d4fca4f2e014cd7b6aefd4653b1508c) di tnnv
+- [Gas Stove](https://sketchfab.com/3d-models/056ccf898f9e49acb6e3e370deabf184) di longtail
+- [Dirty Toilet](https://sketchfab.com/3d-models/389d5427a1f344c4aa4883ec5a6aaf05) di shedmon
+- [Workbench](https://sketchfab.com/3d-models/9634d6a81a494925a909512c8048f446) di jjchalupnik
+- [Old Industrial Pipe Pack (PBR)](https://sketchfab.com/3d-models/a10a6011334e4d11a7023d67705ac1d4) di SLASH-RENDAR
 
 I due operatori di SpatialNeglect usano a loro volta elementi di ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin e Mayess. Modifiche: scala, posa, riduzione dei poligoni e delle texture, unione dei materiali; tolti gli accessori non usati, il marchio dai container e le armi incluse nei personaggi.
 

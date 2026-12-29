@@ -23,9 +23,9 @@ function look(m, e) {
   }
   return best;
 }
-function go(m, e, x, z) {
+function go(m, e, x, z, y) {
   if (m.pathBudget <= 0) return false;
-  m.pathBudget--; e.ai.path = m.nav.path(e.s.x, e.s.z, x, z); return true;
+  m.pathBudget--; e.ai.path = m.nav.path(e.s.x, e.s.z, x, z, e.s.y, y); return true;
 }
 
 /** Pochi bot alla volta sparano allo stesso bersaglio: gli altri si muovono e tengono la mira. */
@@ -48,10 +48,10 @@ export function botThink(m, e, dt) {
     const t = look(m, e);
     if (t) {
       if (t !== a.seen) { a.seen = t; a.seenAt = now + ([1150, 800, 450][m.opts.diff] + Math.random() * 300) * (now < (a.alert || 0) ? .6 : 1); a.err = [.18, .14, .11][m.opts.diff]; }
-      a.tgt = t; a.last = [t.s.x, t.s.z]; a.lostAt = now; a.heard = null; a.vis = true;
+      a.tgt = t; a.last = [t.s.x, t.s.z, t.s.y]; a.lostAt = now; a.heard = null; a.vis = true;
       if (!a.called && m.dmz) { // avvisa i vicini
         a.called = true;
-        for (const b of m.ents.values()) if (b.ai && b !== e && b.team === e.team && b.alive && !b.ai.tgt && !b.ai.hold && Math.hypot(b.s.x - s.x, b.s.z - s.z) < (m.map.big ? [9, 13, 18] : [4, 8, 14])[m.opts.diff]) b.ai.heard = [t.s.x, t.s.z];
+        for (const b of m.ents.values()) if (b.ai && b !== e && b.team === e.team && b.alive && !b.ai.tgt && !b.ai.hold && Math.hypot(b.s.x - s.x, b.s.z - s.z) + (m.world.levels ? Math.abs(b.s.y - s.y) * 2 : 0) < (m.map.big ? [9, 13, 18] : [4, 8, 14])[m.opts.diff]) b.ai.heard = [t.s.x, t.s.z, t.s.y];
       }
     } else a.vis = false;
     if (a.tgt && (!a.tgt.alive || a.tgt.s.dn || (!a.vis && now - (a.lostAt || 0) > 7000))) { a.tgt = a.seen = null; a.path = null; a.called = false; }
@@ -60,7 +60,7 @@ export function botThink(m, e, dt) {
   let btn = 0, yaw = e.yaw, pitch = 0, mvx = 0, mvz = 0, turn = 5, run = false;
   const follow = () => {
     while (a.path?.length && Math.hypot(a.path[0][0] - s.x, a.path[0][1] - s.z) < .55) a.path.shift();
-    if (!a.path?.length) { a.path = null; return false; }
+    if (!a.path?.length || (m.world.levels && Math.abs(a.path[0][2] - s.y) > 1.6)) { a.path = null; return false; }
     // salta avanti se il nodo successivo e' raggiungibile in linea retta
     mvx = a.path[0][0] - s.x; mvz = a.path[0][1] - s.z; return true;
   };
@@ -82,14 +82,14 @@ export function botThink(m, e, dt) {
       if (now > (a.sideAt || 0)) { a.sideAt = now + 500 + Math.random() * 1100; a.side = Math.random() < .5 ? -1 : 1; a.push = s.w[s.slot][0] === 3 || d > 32 ? 1 : d < 7 ? -.7 : (Math.random() - .5) * .8; a.duck = d > 12 && Math.random() < .25; a.still = Math.random() < .25; }
       if (!a.still) { mvx = -dz / d * a.side + dx / d * a.push; mvz = dx / d * a.side + dz / d * a.push; }
       if (a.duck) btn |= BTN.CROUCH;
-      if (!m.nav.walkable(s.x + mvx, s.z + mvz)) { a.side *= -1; mvx = mvz = 0; }
+      if (!m.nav.walkable(s.x + mvx, s.z + mvz, m.world.levels ? s.y : undefined)) { a.side *= -1; mvx = mvz = 0; }
       a.path = null;
     }
   } else if (a.tgt || a.heard) {
     const p = a.tgt ? a.last : a.heard;
     if (a.hold) { yaw = Math.atan2(-(p[0] - s.x), -(p[1] - s.z)); if (a.heard && now > (a.forget ??= now + 5000)) { a.heard = null; a.forget = undefined; } }
     else {
-      if (!a.path && now > (a.repath || 0)) { a.repath = now + 1200; if (Math.hypot(p[0] - s.x, p[1] - s.z) < 2.5) { a.heard = null; if (a.tgt) a.lostAt -= 2000; yaw = e.yaw + 1.6; } else if (go(m, e, ...m.nav.near(p[0], p[1], 3)) && !a.path) a.heard = null; }
+      if (!a.path && now > (a.repath || 0)) { a.repath = now + 1200; if (Math.hypot(p[0] - s.x, p[1] - s.z) < 2.5 && (!m.world.levels || Math.abs(p[2] - s.y) < 2)) { a.heard = null; if (a.tgt) a.lostAt -= 2000; yaw = e.yaw + 1.6; } else if (go(m, e, ...m.nav.near(p[0], p[1], 3, p[2])) && !a.path) a.heard = null; }
       follow(); faceMove(); run = !a.tgt;
     }
   } else if (!a.hold) {
@@ -97,13 +97,13 @@ export function botThink(m, e, dt) {
       a.repath = now + (m.dmz ? 2500 + Math.random() * 6000 : 300);
       if (m.dmz) { // nel primo minuto e mezzo le pattuglie stanno lontane dai punti di partenza
         const early = m.endsAt - now > (m.opts.mins * 60 - 90) * 1e3; let q;
-        for (let i = 0; i < 5; i++) { q = m.nav.near(a.home[0], a.home[1], a.home[2]); if (!early || !m.squadSpawn.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < m.far - 2)) break; q = null; }
+        for (let i = 0; i < 5; i++) { q = m.nav.near(a.home[0], a.home[1], a.home[2], a.home[3]); if (!early || !m.squadSpawn.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) + (m.world.levels ? Math.abs(p[2] - q[2]) * 2 : 0) < m.far - 2)) break; q = null; }
         if (q) go(m, e, ...q);
       }
       else { // deathmatch: va verso un nemico a caso
         const foes = [...m.ents.values()].filter(q => q.alive && q.team !== e.team);
         const f = foes[Math.floor(Math.random() * foes.length)];
-        if (f) go(m, e, ...m.nav.near(f.s.x, f.s.z, 9)); run = true;
+        if (f) go(m, e, ...m.nav.near(f.s.x, f.s.z, 9, f.s.y)); run = true;
       }
     }
     if (follow()) { faceMove(); run = !m.dmz; } else if (m.dmz) yaw = e.yaw + Math.sin(now / 1400 + e.id) * .25;

@@ -2,6 +2,7 @@
 import { rand } from './defs.js';
 import { PROPS, HULLS } from './props.js';
 import { GHOST } from './ghost.js';
+import { nave } from './ship.js';
 
 const RUST = '#b86244', TEAL = '#4a8a8c', OCHRE = '#c08a2d', GREY = '#8b8f8c', NAVY = '#56718e', CREAM = '#cfc3a5', OLIVE = '#66683f';
 const CONT = [RUST, TEAL, OCHRE, GREY, NAVY, RUST, CREAM];
@@ -413,6 +414,6 @@ function cittaFantasma() {
 }
 
 /** Mappe scelte dall'host; `sea` e `big` guidano fondale e distanze. */
-const MAPS = { citta: cittaFantasma, porto: portoCenere, molo: molo7 }, cache = {};
-export const mapId = o => typeof o === 'string' ? (MAPS[o] ? o : o === 'dmz' ? 'porto' : 'molo') : o.map === 'porto' && o.mode !== 'dmz' || o.map === 'molo' && o.mode === 'dmz' ? 'citta' : o.map ?? 'citta';
+const MAPS = { nave: () => nave(Builder), citta: cittaFantasma, porto: portoCenere, molo: molo7 }, cache = {};
+export const mapId = o => typeof o === 'string' ? (MAPS[o] ? o : o === 'dmz' ? 'porto' : 'molo') : o.map === 'porto' && o.mode !== 'dmz' || o.map === 'molo' && o.mode === 'dmz' ? 'nave' : o.map ?? 'nave';
 export function getMap(o) { const k = mapId(o); return cache[k] ??= Object.assign(MAPS[k](), { id: k, big: k === 'porto' }); }

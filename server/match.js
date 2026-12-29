@@ -2,19 +2,21 @@
 import { TICK, BTN, FLAG, WEAPONS, TIERS, VALS, BOX_TYPES, SHOP, EXTRACT, REVIVE_TIME, BLEED_TIME, MAX_PLATES, MAX_ARMOR, MAX_GREN, TEAM_SIZE } from '../shared/defs.js';
 import { World, newState, giveWeapon, height, eye, step, rayBody, falloff, dirOf } from '../shared/sim.js';
 import { getMap, mapId } from '../shared/map.js';
-import { Nav } from './nav.js';
+import { makeNav } from './nav.js';
 import { botThink } from './bots.js';
 
 const worlds = {};
 function worldFor(o) {
   const k = mapId(o);
-  if (!worlds[k]) { const map = getMap(k), world = new World(map); worlds[k] = { map, world, nav: new Nav(world) }; }
+  if (!worlds[k]) { const map = getMap(k), world = new World(map); worlds[k] = { map, world, nav: makeNav(world) }; }
   return worlds[k];
 }
 const R = (v, k = 100) => Math.round(v * k) / k;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const NOMI = ['Tonno', 'Sgombro', 'Acciuga', 'Branzino', 'Merluzzo', 'Triglia', 'Orata', 'Cernia', 'Sarago', 'Seppia'];
 export const BOT_TEAM = 99;
+/** Distanza fra due punti [x, z, y]: un ponte di differenza conta come sei metri. */
+const far3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) + Math.abs((a[2] ?? 0) - (b[2] ?? 0)) * 2;
 
 export class Match {
   constructor(room, players, opts, onEnd) {
@@ -29,7 +31,7 @@ export class Match {
     const spots = [...(this.map.spawns.squads || [])].sort(() => Math.random() - .5);
     if (this.dmz) { // le due squadre partono lontane
       let far = [spots[0], spots[1]], d = 0;
-      for (const a of spots) for (const b of spots) { const q = Math.hypot(a[0] - b[0], a[1] - b[1]) * (.6 + Math.random() * .4); if (q > d) { d = q; far = [a, b]; } }
+      for (const a of spots) for (const b of spots) { const q = far3(a, b) * (.6 + Math.random() * .4); if (q > d) { d = q; far = [a, b]; } }
       this.squadSpawn = far;
     }
     players.forEach((pl, i) => {
@@ -59,47 +61,48 @@ export class Match {
   initBot(e) { e.ai = { react: 0, tgt: null, path: null, next: Math.random() * 300, state: 'roam', err: .1, ex: 0, ey: 0, seenAt: 0, side: 1, cmd: [0, 0, 0, 0, -1, 0] }; }
 
   setupRaid() {
-    for (const [x, z, r, n] of this.map.bots) for (let i = 0; i < Math.max(this.map.big ? 2 : 1, Math.round(n * [.6, .8, 1][this.opts.diff])); i++) this.raidBot(x, z, r);
-    for (const [x, y, z] of this.map.snipers) { const e = this.raidBot(x, z, 1, 'cecchino'); Object.assign(e.s, { x, y, z }); e.ai.hold = true; }
-    this.raidBot(...this.map.boss, 2, 'capo');
+    // sulla nave le zone accanto a chi parte passano i loro bot ad altre: si comincia tranquilli
+    const lv = !!this.world.levels, near = q => lv && this.squadSpawn.some(p => far3(p, q) < this.far), safe = this.map.bots.filter(b => !near([b[0], b[1], b[4]]));
+    for (const zone of this.map.bots) for (let [x, z, r, n, y] = safe.includes(zone) || !lv ? zone : pick(safe), i = 0; i < Math.max(this.map.big ? 2 : 1, Math.round(n * [.6, .8, 1][this.opts.diff])); i++) this.raidBot(x, z, r, 'guardia', y);
+    for (const [x, y, z] of this.map.snipers) { if (near([x, z, y])) continue; const e = this.raidBot(x, z, 1, 'cecchino', y); Object.assign(e.s, { x, y, z }); e.ai.hold = true; }
+    { const [x, z, y] = this.map.boss; this.raidBot(x, z, 2, 'capo', y); }
     this.dropAt = Math.min(this.endsAt * .35, 240e3);
   }
-  raidBot(x, z, r, type = 'guardia') {
+  raidBot(x, z, r, type = 'guardia', y = this.world.gy(x, z)) {
     if (type === 'guardia' && Math.random() < [.06, .1, .14][this.opts.diff]) type = 'corazzato';
     const e = this.addEnt({ kind: 'b', team: BOT_TEAM, type, name: { guardia: 'Guardia', corazzato: 'Corazzato', cecchino: 'Cecchino', capo: 'Il Comandante' }[type] });
     this.initBot(e);
-    let [px, pz] = this.nav.near(x, z, r);
-    if (this.now < 1000) for (let i = 0; i < 12 && this.squadSpawn.some(q => Math.hypot(q[0] - px, q[1] - pz) < this.far); i++) [px, pz] = this.nav.near(x, z, r + i * 2);
-    e.s = newState(px, this.world.gy(px, pz) + .07, pz); e.alive = true; e.yaw = Math.random() * 6.28;
+    let [px, pz, py] = this.nav.near(x, z, r, y);
+    if (this.now < 1000) for (let i = 0; i < 12 && this.squadSpawn.some(q => far3(q, [px, pz, this.world.levels ? py : undefined]) < this.far); i++) [px, pz, py] = this.nav.near(x, z, r + i * 2, y);
+    e.s = newState(px, py + .07, pz); e.alive = true; e.yaw = Math.random() * 6.28;
     const w = type === 'cecchino' ? 4 : type === 'capo' || type === 'corazzato' ? 5 : pick([1, 1, 2, 2, 3]);
     giveWeapon(e.s, 0, w, type === 'capo' ? 2 : 0); e.s.slot = 0;
     e.s.ar = { guardia: 0, corazzato: 100, cecchino: 0, capo: 250 }[type]; if (type === 'capo') { e.s.hp = 220; e.big = 1.12; }
-    e.ai.home = [x, z, Math.max(r, 6)];
+    e.ai.home = [x, z, Math.max(r, 6), y];
     return e;
   }
 
   spawn(e) {
-    let x, z;
+    let x, z, y;
     if (this.dmz) {
-      const [a, b] = this.squadSpawn[e.team % 2], mates = [...this.players.values()].filter(q => q.team === e.team).indexOf(e);
-      [x, z] = this.nav.pos(this.nav.snap(a + (mates - 1) * 1.8, b));
+      const [a, b, c] = this.squadSpawn[e.team % 2], mates = [...this.players.values()].filter(q => q.team === e.team).indexOf(e);
+      [x, z, y] = this.nav.pos(this.nav.snap(a + (mates - 1) * 1.8, b, c));
     } else {
       const list = this.map.spawns[this.mode === 'ffa' ? 'ffa' : e.team];
       let best = -1e9;
       for (const p of list) {
         let d = 40;
         for (const q of this.ents.values()) if (q !== e && q.alive) {
-          const h = Math.hypot(q.s.x - p[0], q.s.z - p[1]);
-          if (h < 1.2) d = -100; else if (q.team !== e.team) d = Math.min(d, h - (h < 30 && this.world.sees(p[0], this.world.gy(p[0], p[1]) + 1.6, p[1], q.s.x, q.s.y + 1.5, q.s.z) ? 15 : 0));
+          const h = far3(p, [q.s.x, q.s.z, this.world.levels ? q.s.y : undefined]), py = p[2] ?? this.world.gy(p[0], p[1]);
+          if (h < 1.2) d = -100; else if (q.team !== e.team) d = Math.min(d, h - (h < 30 && this.world.sees(p[0], py + 1.6, p[1], q.s.x, q.s.y + 1.5, q.s.z) ? 15 : 0));
         }
-        d += Math.random() * 6; if (d > best) { best = d; [x, z] = p; }
+        d += Math.random() * 6; if (d > best) { best = d; [x, z, y] = p; }
       }
     }
-    const old = e.s, s = e.s = newState(x, this.world.gy(x, z) + .001, z);
+    const old = e.s, s = e.s = newState(x, (y ?? this.world.gy(x, z)) + .001, z);
     s.sn = old ? old.sn : 0; s.gr = 2; e.alive = true; e.st = 'live'; e.hist.length = 0;
     giveWeapon(s, 0, e.load, 0, undefined, this.dmz ? 2 : 5); s.slot = 0;
-    s.ar = 100; s.res[0] = this.dmz ? 45 : 60;
-    if (this.dmz) { s.pl = 2; s.gr = 1; }
+    s.ar = 100; s.res[0] = this.dmz ? 45 : 60; s.pl = 2; if (this.dmz) s.gr = 1;
     e.yaw = Math.atan2(x, z); e.pitch = 0; e.protect = this.now + (this.dmz ? 8000 : 1500);
     if (e.pl) this.to(e, ['spawn', R(e.yaw)]);
   }
@@ -172,7 +175,7 @@ export class Match {
     for (const q of this.players.values()) if (q !== e && (Math.hypot(q.s.x - ox, q.s.z - oz) < 170 || !q.alive)) this.to(q, ev);
     for (const [q, h] of hits) this.hurt(q, h.dmg * (e.ai ? this.botMul(e) : 1), e, id, h.head, end);
     // il rumore attira i bot
-    for (const b of this.ents.values()) if (b.ai && b.alive && !b.ai.tgt && this.enemy(e, b) && Math.hypot(b.s.x - ox, b.s.z - oz) < (id === 4 ? 60 : 32) && !b.ai.hold) { b.ai.heard = [ox, oz]; }
+    for (const b of this.ents.values()) if (b.ai && b.alive && !b.ai.tgt && this.enemy(e, b) && Math.hypot(b.s.x - ox, b.s.z - oz) + (this.world.levels ? Math.abs(b.s.y - s.y) * 4 : 0) < (id === 4 ? 60 : 32) && !b.ai.hold) { b.ai.heard = [ox, oz, s.y]; }
   }
   botMul(e) { return (this.dmz ? this.map.big ? .22 : .15 : .36) * [.6, 1, 1.4][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
 
@@ -190,7 +193,7 @@ export class Match {
     const s = q.s; dmg = Math.max(1, Math.round(dmg)); q.hitAt = this.now;
     const abs = Math.min(s.ar, dmg); s.ar -= abs; s.hp -= dmg - abs;
     if (by && by !== q) q.assists.set(by.id, this.now);
-    if (q.ai && by) { q.ai.tgt ??= by; q.ai.alert = this.now + 9000; q.ai.last = [by.s.x, by.s.z]; }
+    if (q.ai && by) { q.ai.tgt ??= by; q.ai.alert = this.now + 9000; q.ai.last = [by.s.x, by.s.z, by.s.y]; }
     this.to(q, ['ow', by ? R(by.s.x) : 0, by ? R(by.s.z) : 0, dmg]);
     const dead = s.hp <= 0;
     if (by?.pl && by !== q) this.to(by, ['hit', q.id, dmg, +head, +dead, abs > 0 ? 1 : 0, ...at.slice(0, 3).map(v => R(v))]);
@@ -208,7 +211,7 @@ export class Match {
     this.all(['kill', q.id, q.name, q.team, by && by !== q ? by.id : 0, by && by !== q ? by.name : '', by ? by.team : -1, wid ?? -1, +!!head, R(q.s.x), R(q.s.y), R(q.s.z), R(q.yaw)]);
     if (!this.dmz) {
       if (by && by !== q && this.mode === 'tdm') this.score[by.team]++;
-      q.respawn = this.now + 3500;
+      q.respawn = this.now + 3500; this.dropGun(q); if (Math.random() < .5) this.drop('plate', q.s.x, q.s.y, q.s.z);
       const top = this.mode === 'tdm' ? Math.max(...Object.values(this.score)) : Math.max(...[...this.ents.values()].map(e => e.k));
       if (top >= this.opts.limit) this.finish();
     } else if (q.pl) {
@@ -221,7 +224,7 @@ export class Match {
       for (let i = 0; i < n; i++) this.drop('cash', x, y, z, 50 * Math.ceil((1 + Math.random() * 6) * (rich ? 6 : q.type === 'corazzato' ? 2 : 1)));
       this.drop('ammo', x, y, z);
       if (Math.random() < .3 || q.type !== 'guardia') this.drop('plate', x, y, z);
-      if (Math.random() < .25 || rich) this.drop('wpn', x, y, z, q.s.w[0][0], rich ? 2 : 0);
+      this.dropGun(q);
       if (rich) { this.drop('val', x, y, z, 7); this.drop('val', x, y, z, 6); this.drop('pack', x, y, z); this.say('Il Comandante è stato eliminato'); }
       setTimeout(() => this.ents.delete(q.id), 1500);
     }
@@ -240,15 +243,18 @@ export class Match {
       if (!this.world.free(nx, y + .1, nz, .5, .15) || !this.world.sees(x, y + .7, z, nx, y + .7, nz)) continue;
       x = nx; z = nz; break;
     }
-    const it = { id: this.nextId++, k, x, y: this.world.floor(x, y + .3, z, .1), z, a, b };
+    const it = { id: this.nextId++, k, x, y: this.world.floor(x, y + .3, z, .1), z, a, b, exp: this.dmz ? 0 : this.now + 45e3 };
+    if (!this.dmz && this.items.size >= 30) this.take(this.items.values().next().value);
     this.items.set(it.id, it); this.all(['it+', this.itemRow(it)]);
   }
+  /** Chi muore lascia a terra le armi che aveva. */
+  dropGun(e) { const { x, y, z, w } = e.s; for (const i of [0, 1]) if (w[i]) this.drop('wpn', x, y, z, w[i][0], w[i][1]); }
   take(it) { this.items.delete(it.id); this.all(['it-', it.id]); }
   dropAll(e) {
     const s = e.s, { x, y, z } = s;
     if (s.cash) this.drop('cash', x, y, z, s.cash);
     for (const v of s.bag) this.drop('val', x, y, z, v);
-    for (const i of [0, 1]) if (s.w[i]) this.drop('wpn', x, y, z, s.w[i][0], s.w[i][1]);
+    this.dropGun(e);
     for (let i = 0; i < Math.min(3, s.pl); i++) this.drop('plate', x, y, z);
     if (s.cap > 8) this.drop('pack', x, y, z);
     s.cash = 0; s.bag = [];
@@ -274,6 +280,7 @@ export class Match {
       else if (it.k === 'gren' && s.gr < MAX_GREN) { s.gr++; txt = '+1 granata'; }
       else if (it.k === 'ammo' && this.refill(s, 1)) txt = '+ munizioni';
       else if (it.k === 'pack' && s.cap < 12) { s.cap = 12; txt = 'Zaino grande'; }
+      else if (it.k === 'wpn' && !this.dmz && s.w.some((w, i) => i < 2 && w && w[0] === it.a && w[1] >= (it.b ?? 0)) && this.refill(s, 1)) txt = '+ munizioni';
       if (txt) { this.take(it); this.to(e, ['got', txt]); }
     }
   }
@@ -286,18 +293,18 @@ export class Match {
   /** Cio' con cui il giocatore puo' interagire adesso. */
   findUse(e) {
     const s = e.s, near = (x, y, z, r) => Math.hypot(x - s.x, z - s.z) < r && Math.abs(y - s.y) < 1.7;
-    if (!this.dmz || s.dn) return null;
-    for (const m of this.players.values()) if (m !== e && m.team === e.team && m.alive && m.s.dn && near(m.s.x, m.s.y, m.s.z, 2)) return { k: 'rev', id: m.id, time: REVIVE_TIME, m };
+    if (s.dn) return null;
+    if (this.dmz) for (const m of this.players.values()) if (m !== e && m.team === e.team && m.alive && m.s.dn && near(m.s.x, m.s.y, m.s.z, 2)) return { k: 'rev', id: m.id, time: REVIVE_TIME, m };
     const [dx, , dz] = dirOf(e.yaw, 0); let best = null, bs = 1.1;
     for (const it of this.items.values()) {
       if ((it.k !== 'val' && it.k !== 'wpn') || !near(it.x, it.y, it.z, 2.3)) continue;
       const ax = it.x - s.x, az = it.z - s.z, d = Math.hypot(ax, az) || .01, sc = d / 2.3 - (ax * dx + az * dz) / d * .9;
       if (sc < bs) { bs = sc; best = { k: 'it', id: it.id, time: 0, it }; }
     }
-    if (best) return best;
+    if (best || !this.dmz) return best;
     for (const b of this.boxes) if (!b.open && near(b.x, b.y, b.z, 2)) return { k: 'box', id: b.i, time: BOX_TYPES[b.t].time, b };
     for (let i = 0; i < this.ex.length; i++) { const x = this.map.extracts[i]; if (this.ex[i].st === 0 && near(x[0], this.world.gy(x[0], x[1]), x[1], 3)) return { k: 'ex', id: i, time: EXTRACT.call }; }
-    for (const [x, z] of this.map.shops) if (near(x, this.world.gy(x, z + 1), z, 2.6)) return { k: 'shop', id: 0, time: 0 };
+    for (const [x, z, y] of this.map.shops) if (near(x, y ?? this.world.gy(x, z + 1), z, 2.6)) return { k: 'shop', id: 0, time: 0 };
     return null;
   }
   interact(e, btn) {
@@ -329,7 +336,7 @@ export class Match {
   }
   buy(e, i) {
     const it = SHOP[i], s = e.s;
-    if (!this.dmz || !it || !e.alive || s.dn || !this.map.shops.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < 4)) return;
+    if (!this.dmz || !it || !e.alive || s.dn || !this.map.shops.some(([x, z, y]) => Math.hypot(x - s.x, z - s.z) < 4 && Math.abs((y ?? s.y) - s.y) < 2)) return;
     const no = t => this.to(e, ['got', t]);
     if (s.cash < it.cost) return no('Contanti insufficienti');
     if (it.k === 'plate') { if (s.pl >= MAX_PLATES) return no('Piastre al massimo'); s.pl = Math.min(MAX_PLATES, s.pl + 2); }
@@ -340,7 +347,7 @@ export class Match {
     if (it.k === 'back') {
       const m = [...this.players.values()].find(q => q.team === e.team && q.st === 'dead' && !q.pl.gone);
       if (!m) return no('Nessun compagno da richiamare');
-      this.spawn(m); const [x, z] = this.nav.near(s.x, s.z, 4); m.s.x = x; m.s.z = z; m.s.y = this.world.gy(x, z) + .001; m.s.w[0] = null; m.s.slot = 2;
+      this.spawn(m); const [x, z, y] = this.nav.near(s.x, s.z, 4, s.y); m.s.x = x; m.s.z = z; m.s.y = y + .001; m.s.w[0] = null; m.s.slot = 2;
       this.say(`${m.name} è tornato in gioco`, e.team); this.pushRoster();
     }
     s.cash -= it.cost; no(`Acquistato: ${it.name}`);
@@ -361,7 +368,7 @@ export class Match {
     // rinforzi nemici convergono sulla zona
     if ([...this.ents.values()].filter(b => b.ai && b.alive).length < 45) for (let k = 0; k < 4; k++) {
       const a = Math.random() * 6.28, D = this.map.big ? 38 : 24, [px, pz] = [this.map.extracts[i][0] + Math.cos(a) * D, this.map.extracts[i][1] + Math.sin(a) * D];
-      const b = this.raidBot(px, pz, 4); b.ai.heard = [...this.map.extracts[i]]; b.ai.home = [this.map.extracts[i][0], this.map.extracts[i][1], 12];
+      const [qx, qz] = this.map.extracts[i], qy = this.world.gy(qx, qz), b = this.raidBot(px, pz, 4, 'guardia', qy); b.ai.heard = [qx, qz, qy]; b.ai.home = [qx, qz, 12, qy];
     }
   }
   tickHeli() {
@@ -371,7 +378,7 @@ export class Match {
       if (x.st === 1) { x.st = 2; x.until = this.now + EXTRACT.landed * 1e3; this.say(`Elicottero a terra: ${name}. Resta nel cerchio!`); }
       else if (x.st === 2) {
         x.st = 3; x.until = this.now + EXTRACT.cooldown * 1e3;
-        for (const e of this.players.values()) if (e.alive && Math.hypot(e.s.x - ex, e.s.z - ez) < EXTRACT.radius && e.s.y < this.world.gy(ex, ez) + 4) {
+        for (const e of this.players.values()) if (e.alive && Math.hypot(e.s.x - ex, e.s.z - ez) < EXTRACT.radius && e.s.y < this.world.gy(ex, ez) + 4 && e.s.y > this.world.gy(ex, ez) - 1.5) {
           e.got = e.s.cash + e.s.bag.reduce((a, v) => a + VALS[v][1], 0); e.st = 'out'; e.alive = false;
           this.say(`${e.name} è estratto con $${e.got}`); this.to(e, ['out', e.got]);
         }
@@ -394,21 +401,24 @@ export class Match {
       }
       if (!e.alive) { if (!this.dmz && e.respawn && this.now > e.respawn && !e.pl?.gone) { e.respawn = 0; this.spawn(e); } continue; }
       if (e.ai) botThink(this, e, dt);
-      const s = e.s;
+      const s = e.s; if (!e.alive) continue;
+      if (this.map.ship && s.y < .6) { this.kill(e, null, -3); continue; } // uomo in mare
       if (s.dn) {
         const helped = [...this.players.values()].some(m => m.useId === 'rev' + e.id && m.useT > 0);
         if (!helped) { e.bleed -= dt; s.hp = Math.max(1, Math.round(100 * e.bleed / BLEED_TIME)); if (e.bleed <= 0) { this.kill(e, e.downBy, -1); continue; } }
       } else if (s.hp < 100 && e.pl && this.now - e.hitAt > 4000) s.hp = Math.min(100, s.hp + dt * 28);
       else if (!e.pl && !this.dmz && s.hp < 100 && this.now - e.hitAt > 6000) s.hp = Math.min(100, s.hp + dt * 20);
       e.hist.push([s.x, s.y, s.z, height(s), this.now]); if (e.hist.length > 16) e.hist.shift();
-      if (this.dmz && e.pl) this.autoPick(e);
+      if (e.pl) this.autoPick(e);
     }
+    if (!this.dmz) for (const it of this.items.values()) if (it.exp < this.now) this.take(it);
     this.tickNades(dt);
     if (this.dmz) {
       this.tickHeli();
       if (this.dropAt && this.now > this.dropAt) {
-        this.dropAt = 0; const [px, pz] = pick(this.map.drops), [x, z] = this.nav.near(px, pz, 10);
-        const y = this.world.gy(x, z), b = { i: this.boxes.length, x, y, z, t: 'drop', open: false }; this.boxes.push(b); this.all(['drop', b.i, x, y, z]); this.say('Lancio di rifornimenti segnato sulla mappa');
+        this.dropAt = 0; const [px, pz] = pick(this.map.drops); let x, z, y;
+        for (let i = 0; i < 20; i++) { [x, z, y] = this.nav.near(px, pz, 10); if (!this.world.ray(x, y + 1, z, 0, 1, 0, 30).hit) break; } // allo scoperto
+        const b = { i: this.boxes.length, x, y, z, t: 'drop', open: false }; this.boxes.push(b); this.all(['drop', b.i, x, y, z]); this.say('Lancio di rifornimenti segnato sulla mappa');
       }
       for (const m of [180, 60]) if (this['w' + m] === undefined && this.endsAt - this.now < m * 1e3 && this.len > m) { this['w' + m] = 1; this.say(`Ancora ${m / 60} minut${m > 60 ? 'i' : 'o'} per estrarre`); }
       if (![...this.players.values()].some(e => e.alive)) this.finish();

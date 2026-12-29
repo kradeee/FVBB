@@ -36,7 +36,7 @@ const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u20
 class Room {
   constructor() {
     this.code = newCode(); this.players = []; this.match = null; this.hostId = null; this.emptyAt = 0;
-    this.opts = { mode: 'dmz', map: 'citta', limit: 30, mins: 12, diff: 0, bots: true };
+    this.opts = { mode: 'dmz', map: 'nave', limit: 30, mins: 12, diff: 0, bots: true };
     rooms.set(this.code, this);
   }
   cast(m) { for (const p of this.players) p.send(m); }

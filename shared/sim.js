@@ -7,13 +7,13 @@ export const RADIUS = .35;
 /** Mondo statico fatto di parallelepipedi allineati agli assi, indicizzati in griglia. */
 export class World {
   constructor(map) {
-    this.hx = map.hx; this.hz = map.hz; this.gy = map.floors ? map.gy : () => 0; this.raised = !!map.floors;
+    this.hx = map.hx; this.hz = map.hz; this.gy = map.floors ? map.gy : () => 0; this.raised = !!map.floors; this.levels = map.levels;
     this.ox = -map.hx - 8; this.oz = -map.hz - 8;
     this.nx = Math.ceil((map.hx * 2 + 16) / CELL); this.nz = Math.ceil((map.hz * 2 + 16) / CELL);
     this.cells = Array.from({ length: this.nx * this.nz }, () => []);
     this.boxes = [];
     const { hx, hz } = map;
-    for (const b of map.boxes) this.add(b);
+    for (const b of map.boxes) if (!b.vis) this.add(b); // vis: solo da vedere
     this.add({ x0: -hx - 4, x1: -hx, y0: 0, y1: 80, z0: -hz - 4, z1: hz + 4 });
     this.add({ x0: hx, x1: hx + 4, y0: 0, y1: 80, z0: -hz - 4, z1: hz + 4 });
     this.add({ x0: -hx, x1: hx, y0: 0, y1: 80, z0: -hz - 4, z1: -hz });
@@ -61,7 +61,7 @@ export class World {
     for (;;) {
       const c = this.cells[j * this.nx + i];
       for (let k = 0; k < c.length; k++) {
-        const b = c[k];
+        const b = c[k]; if (b.thin) continue; // le ringhiere fermano le persone, non i colpi
         const ax = (b.x0 - ox) * ix, bx = (b.x1 - ox) * ix, ay = (b.y0 - oy) * iy, by = (b.y1 - oy) * iy, az = (b.z0 - oz) * iz, bz = (b.z1 - oz) * iz;
         const nx = Math.min(ax, bx), ny = Math.min(ay, by), nz = Math.min(az, bz);
         const n = Math.max(nx, ny, nz), f = Math.min(Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz));
@@ -86,7 +86,7 @@ export class World {
 export function newState(x, y, z) {
   return {
     x, y, z, vx: 0, vy: 0, vz: 0, gd: 1, cr: 0, dn: 0, sl: 0, sp: 0,
-    hp: 100, ar: 0, pl: 0, pt: 0, gr: 0, gcd: 0,
+    hp: 100, ar: 0, pl: 0, pt: 0, pq: 0, gr: 0, gcd: 0,
     slot: 2, w: [null, null, [0, 0, 15]], res: [60, 0, 0, 0, 0, 0],
     cd: 0, rl: 0, sw: 0, sn: 0, bl: 0, pb: 0,
     cash: 0, bag: [], cap: 8,
@@ -177,11 +177,13 @@ export function step(p, c, dt, w, h) {
   // --- armi ed equipaggiamento
   p.cd = Math.max(p.cd - dt, -dt); p.sw = Math.max(0, p.sw - dt); p.gcd = Math.max(0, p.gcd - dt);
   p.bl *= Math.exp(-7 * dt);
-  if (p.dn) { p.rl = 0; p.pt = 0; return; }
-  if (c[4] >= 0 && c[4] !== p.slot && p.w[c[4]]) { p.slot = c[4]; p.sw = .38; p.rl = 0; p.bl = 0; p.pt = 0; return; }
-  if ((b & BTN.PLATE) && p.pl > 0 && p.ar < MAX_ARMOR && !firing) {
+  if (p.dn) { p.rl = 0; p.pt = 0; p.pq = 0; return; }
+  if (c[4] >= 0 && c[4] !== p.slot && p.w[c[4]]) { p.slot = c[4]; p.sw = .38; p.rl = 0; p.bl = 0; p.pt = 0; p.pq = 0; return; }
+  // piastre: un tocco ne monta una, tenendo premuto si continua; sparare annulla
+  if (firing || !p.pl || p.ar >= MAX_ARMOR) p.pq = 0; else if (edge & BTN.PLATE) p.pq = 1;
+  if (p.pq || (b & BTN.PLATE) && p.pl > 0 && p.ar < MAX_ARMOR && !firing) {
     p.rl = 0; p.pt += dt;
-    if (p.pt >= 1.1) { p.pt = 1e-6; p.pl--; p.ar = Math.min(MAX_ARMOR, p.ar + 50); }
+    if (p.pt >= 1.1) { p.pq = 0; p.pt = b & BTN.PLATE ? 1e-6 : 0; p.pl--; p.ar = Math.min(MAX_ARMOR, p.ar + 50); }
     return;
   }
   p.pt = 0;

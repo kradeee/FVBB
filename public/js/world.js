@@ -4,6 +4,8 @@ import { Soup, vmat } from './geo.js';
 import { AS, surf, tint, meters, weather, SKY } from './assets.js';
 import { PROPS } from '/shared/props.js';
 import { rand } from '/shared/defs.js';
+import { VOL } from '/shared/ship.js';
+import { dressShip, wake } from './shipview.js';
 
 const SUN = new THREE.Vector3(-.62, .44, .6).normalize(), HAZE = new THREE.Color().setRGB(.66, .62, .62);
 const H = Math.PI / 2, M4 = THREE.Matrix4, V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
@@ -74,15 +76,17 @@ function skyMask(map) {
 // ---------------------------------------------------------------- istanze
 const patched = new Set();
 class Inst {
-  constructor(scene) { this.scene = scene; this.m = new Map(); this.lods = []; }
+  constructor(scene, ship) { this.ship = ship; this.scene = scene; this.m = new Map(); this.lods = []; }
   add(key, parts, mx, size, x, z, col) {
-    const C = size > 3 ? 80 : 40, k = `${key}|${Math.floor(x / C)}|${Math.floor(z / C)}`; let e = this.m.get(k);
-    if (!e) this.m.set(k, e = { parts, l: [], size, cx: (Math.floor(x / C) + .5) * C, cz: (Math.floor(z / C) + .5) * C, C }); e.l.push([mx, col]);
+    // sulla nave: 1 sottocoperta, 2 dentro la casa di poppa, 3 all'aperto
+    const y = mx.elements[13], zone = !this.ship ? 0 : y < 7.9 ? 1 : x > -44 && x < -26 && Math.abs(z) < 8 && y < 16.5 || x > 34 && y < 10.9 ? 2 : 3;
+    const C = this.ship ? size > 3 ? 40 : 16 : size > 3 ? 80 : 40, k = `${zone}${key}|${Math.floor(x / C)}|${Math.floor(z / C)}`; let e = this.m.get(k);
+    if (!e) this.m.set(k, e = { zone, big: key === 'cont', parts, l: [], size, cx: (Math.floor(x / C) + .5) * C, cz: (Math.floor(z / C) + .5) * C, C }); e.l.push([mx, col]);
   }
   /** Parti di un modello; la versione leggera (nome@1) subentra da lontano. */
   parts(n) {
-    const a = AS.props[n], b = AS.props[n + '@1']; if (!a || !b) return a; if (a.lod) return a.lod;
-    const d = PROPS[n], sz = Math.max(...d), D = sz > 20 ? 110 : 26 + sz * 3, C = sz > 3 ? 48 : 24; return a.lod = [...a.map(p => ({ ...p, far: D })), ...b.map(p => ({ ...p, near: D + C, far: sz > 5 ? 500 : 16 + sz * 45 }))];
+    const a = AS.props[n], b = AS.props[n + '@1']; if (!a || !b) return a; const lk = this.ship ? 'lodS' : 'lod'; if (a[lk]) return a[lk];
+    const d = PROPS[n], sz = Math.max(...d), D = this.ship ? 6 + sz * 4 : sz > 20 ? 110 : 26 + sz * 3, C = this.ship ? sz > 3 ? 24 : 9.6 : sz > 3 ? 48 : 24; return a[lk] = [...a.map(p => ({ ...p, far: D })), ...b.map(p => ({ ...p, near: D + C, far: sz > 5 ? 500 : 16 + sz * 45 }))];
   }
   prop(n, x, y, z, a = 0, s = 1, col, tilt) {
     const p = this.parts(n); if (!p) return; const d = PROPS[n] ?? [1, 1, 1], q = new Q().setFromAxisAngle(UP, a); if (tilt) q.multiply(new Q().setFromEuler(new THREE.Euler(tilt[0], 0, tilt[1])));
@@ -93,8 +97,8 @@ class Inst {
     for (const e of this.m.values()) for (const p of e.parts) {
       if (!patched.has(p.mat) && !p.own) { patched.add(p.mat); weather(p.mat, 'prop'); p.mat.needsUpdate = true; }
       const o = new THREE.InstancedMesh(p.geo, p.mat, e.l.length); e.l.forEach(([m, col], i) => { o.setMatrixAt(i, p.mx ? t.multiplyMatrices(m, p.mx) : m); if (col || p.tinted) o.setColorAt(i, col?.isColor ? c.copy(col) : c.set(col ?? '#fff')); });
-      o.castShadow = e.size > .35 && !p.noShadow; o.receiveShadow = true; o.matrixAutoUpdate = false; o.computeBoundingSphere(); this.scene.add(o);
-      this.lods.push({ o, grass: e.parts === shared?.grass ? e.l.length : 0, fix: (p.far ?? 0) >= 400, cx: e.cx, cz: e.cz, d: (p.far ?? Math.min(500, 16 + e.size * 40)) + e.C * .6, n: p.near ?? 0, s: o.castShadow ? (e.size > 3 ? 85 : 16 + e.size * 10) + e.C * .5 : 0 });
+      o.castShadow = e.size > .35 && !p.noShadow && (!e.zone || e.zone === 3); o.receiveShadow = true; o.matrixAutoUpdate = false; o.computeBoundingSphere(); this.scene.add(o);
+      this.lods.push({ o, zone: e.zone, big: e.big, grass: e.parts === shared?.grass ? e.l.length : 0, fix: (p.far ?? 0) >= 400, cx: e.cx, cz: e.cz, d: (p.far ?? Math.min(500, 16 + e.size * 40)) + e.C * .6, n: p.near ?? 0, s: o.castShadow ? (e.size > 3 ? 85 : 16 + e.size * 10) + e.C * .5 : 0 });
     }
   }
 }
@@ -138,11 +142,11 @@ function common() {
 
 // ---------------------------------------------------------------- scena
 export function buildWorld(map, renderer) {
-  const scene = new THREE.Scene(), dmz = map.hx > 60, com = common(), inst = new Inst(scene);
+  const scene = new THREE.Scene(), ship = map.ship, dmz = map.hx > 60 && !ship, com = common(), inst = new Inst(scene, ship);
   scene.fog = new THREE.FogExp2(HAZE, dmz ? .0042 : .0055); scene.environment = environment(renderer); scene.environmentIntensity = .8; scene.add(new THREE.HemisphereLight('#c9c4b8', '#a8987f', .42)); scene.add(skyMesh(0));
   const sun = new THREE.DirectionalLight('#ffd6a4', 4.6); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 300 }); sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.radius = 2.2;
-  scene.add(sun, sun.target); const mask = skyMask(map);
+  scene.add(sun, sun.target); const mask = ship ? null : skyMask(map), vol = ship && volume();
 
   const CH = 48, groups = new Map();
   const get = (k, x, z) => { const key = `${k}|${Math.floor(x / CH)}|${Math.floor(z / CH)}`; let q = groups.get(key); if (!q) groups.set(key, q = new Quads(k)); return q; };
@@ -151,11 +155,14 @@ export function buildWorld(map, renderer) {
     if (!b.mat || b.model) continue; const k = ALIAS[b.mat] ?? b.mat;
     if (b.mat === 'crate') { woodCrate(put, b); continue; }
     if (b.mat === 'cloth') { scene.add(awning(b)); continue; }
+    if (b.dado && b.y0 < b.dado[0] && b.y1 > b.dado[0]) { put(k, b.x0, b.x1, b.y0, b.dado[0], b.z0, b.z1, b.dado[1]); put(k, b.x0, b.x1, b.dado[0], b.y1, b.z0, b.z1, b.col); continue; }
     put(b.mat === 'concrete' && b.y1 - b.y0 < .25 && b.x1 - b.x0 > 2 ? 'slab' : k, b.x0, b.x1, b.y0, b.y1, b.z0, b.z1, b.col);
   }
   for (const q of groups.values()) scene.add(q.mesh(surf(q.k)));
 
   if (map.model) model(scene, map);
+  let sea;
+  if (ship) { dressShip(scene, map, inst, { Quads, surf, tint, canvasTex }); sea = wake(scene, com.waves); } else {
   // terreno e pavimentazioni
   const G = dmz ? 420 : 200, gq = new Quads('grass'), gk = tint('grass', '#7d7850'), zs = dmz ? 120 : G;
   gq.quad([-G, 0, zs], [G, 0, zs], [G, 0, -G], [-G, 0, -G], [0, 1, 0], [[-G, zs], [G, zs], [G, -G], [-G, -G]], gk, gk);
@@ -170,17 +177,25 @@ export function buildWorld(map, renderer) {
       const l = new THREE.Mesh(s.geo(), roadLine()); l.renderOrder = 4; l.receiveShadow = true; scene.add(l);
     }
   }
-  const sea = decorate(scene, map, dmz, inst, com, put); (map.floors ? weeds : plants)(map, dmz, inst, com); inst.build();
+  sea = decorate(scene, map, dmz, inst, com, put); (map.floors ? weeds : plants)(map, dmz, inst, com); }
+  inst.build();
   return {
     scene, sun, mask,
     follow(p, Q = { k: 1, g: 1 }) {
       const k = Q.k; // ombre e dettagli seguono il giocatore; le ombre a scatti, senza sfarfallio
-      SKY.t.value = mask.t; SKY.s.value = mask.s; const g = 124 / 4096 * 16, x = Math.round(p.x / g) * g, z = Math.round(p.z / g) * g;
+      SKY.on.value = ship ? 1 : 0; if (mask) { SKY.t.value = mask.t; SKY.s.value = mask.s; } else { SKY.t.value ??= NOSKY; SKY.vol.value = vol.col; SKY.dir.value = vol.dir; SKY.vo.value.set(...VOL.o); SKY.vn.value.set(...VOL.n); SKY.vk.value = VOL.max * 1.35; }
+      const g = 124 / 4096 * 16, x = Math.round(p.x / g) * g, z = Math.round(p.z / g) * g;
       sun.target.position.set(x, 0, z); sun.position.set(x + SUN.x * 140, SUN.y * 140, z + SUN.z * 140); SKY.time.value = performance.now() / 1000;
       if (sea) sea.offset.set(SKY.time.value * .006, SKY.time.value * .004);
-      for (const l of inst.lods) { const d = Math.hypot(l.cx - p.x, l.cz - p.z); l.o.visible = d < (l.fix ? l.d : l.d * k) && d >= l.n * k; if (l.grass) l.o.count = Math.ceil(l.grass * Q.g); l.o.castShadow = d < l.s * k; }
+      for (const l of inst.lods) { const d = Math.hypot(l.cx - p.x, l.cz - p.z); l.o.visible = d < (l.fix ? l.d : l.d * k) && d >= l.n * k && (!l.zone || (p.y < 7.9 ? l.zone === 1 || l.big : l.zone === 3 || d < (l.zone === 1 ? 24 : 34))); if (l.grass) l.o.count = Math.ceil(l.grass * Q.g); l.o.castShadow = d < l.s * k; }
     },
   };
+}
+/** Volumi di luce della nave: colore + cielo, direzione + peso. */
+const NOSKY = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); NOSKY.needsUpdate = true;
+function volume() {
+  const n = VOL.n[0] * VOL.n[1] * VOL.n[2] * 4, mk = o => { const t = new THREE.Data3DTexture(new Uint8Array(AS.shipLight, o, n), ...VOL.n); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+  return { col: mk(0), dir: mk(n) };
 }
 let rl; const roadLine = () => rl ??= weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }), 'plain');
 

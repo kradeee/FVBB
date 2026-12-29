@@ -101,7 +101,8 @@ export class Char {
     B.spine.rotation.set(-s * e1 * (1 - g) * .35 - s * g * .1, g * .25, 0); B.chest.rotation.set(-s * e1 * (1 - g) * .3 + s * g * .08, g * .2, 0); B.head.rotation.set(-s * e1 * (1 - g) * .5 + s * (g * .3 + bn * 4), g * this.head, 0);
     B.thighR.rotation.set(buck * 1.25 + g * (s > 0 ? .75 * this.bend : .15), 0, g * .24); B.thighL.rotation.set(buck * 1.05 + g * .1, 0, -g * .3); B.shinR.rotation.x = -buck * 1.9 - g * (s > 0 ? .5 + this.bend * .8 : .1); B.shinL.rotation.x = -buck * 1.75 - g * (s > 0 ? .28 : .08); B.footR.rotation.x = -g * .5; B.footL.rotation.x = -g * .6;
     const fl = Math.sin(Math.min(1, t / .55) * Math.PI) * (K === 1 ? 1.3 : .6); B.armR.rotation.set(fl - g * .4, 0, g * this.arm); B.armL.rotation.set(fl * .8 - g * .6, 0, -g * (this.arm + .2)); B.foreR.rotation.set(-g * .2, 0, 0); B.foreL.rotation.set(-g * .1, 0, 0); B.handR.rotation.set(0, 0, 0);
-    if (this.gun && t > .1) { // l'arma scivola via
+    if (this.gun && t > .1 && this.hideGun) this.gun.visible = false; // a terra c'e' gia' quella da raccogliere
+    else if (this.gun && t > .1) { // l'arma scivola via
       if (!this.g0) { this.root.attach(this.gun); this.g0 = this.gun.position.clone(); this.gq = this.gun.quaternion.clone(); this.g1 = this.g0.clone().add(v2.set(.3 + Math.random() * .35, 0, -s * .2 + (Math.random() - .5) * .5)); this.g1.y = .035; this.gr = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 6.3, Math.PI / 2, 'YXZ')); }
       const k = Math.min(1, (t - .1) / .42); this.gun.position.lerpVectors(this.g0, this.g1, k); this.gun.position.y = this.g0.y + (this.g1.y - this.g0.y) * k * k; this.gun.quaternion.slerpQuaternions(this.gq, this.gr, Math.min(1, k * 1.1));
     }

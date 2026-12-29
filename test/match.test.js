@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getMap } from '../shared/map.js';
 import { World, newState, giveWeapon, step } from '../shared/sim.js';
 import { BTN, TICK, VALS, EXTRACT } from '../shared/defs.js';
-import { Nav } from '../server/nav.js';
+import { Nav, DeckNav } from '../server/nav.js';
 import { Match } from '../server/match.js';
 
 const pl = (id, team) => ({ id, name: id, team, load: 2, queue: [], gone: 0, out: [], send(m) { this.out.push(m); } });
@@ -94,4 +94,42 @@ test('bottino: cassa, oggetto nello zaino, zaino pieno, distributore', () => {
   assert.equal(a.s.bag.length, 8); assert.ok(a.s.bag.includes(7)); assert.equal(m.items.size, 1, 'il pezzo peggiore torna a terra');
   const [sx, sz] = m.map.shops[0]; Object.assign(a.s, { x: sx + 1.5, z: sz, cash: 5000, pl: 0 }); m.buy(a, 0); assert.equal(a.s.pl, 2); assert.equal(a.s.cash, 3500);
   Object.assign(a.s, { x: 0, z: 0 }); m.buy(a, 0); assert.equal(a.s.cash, 3500, 'lontano dal distributore non si compra');
+});
+
+test('nave: tutti i ponti raggiungibili a piedi, un pedone percorre scale e corridoi', () => {
+  const map = getMap('nave'), w = new World(map), n = new DeckNav(w), from = map.spawns.squads[0], Y = (x, z, y) => y ?? w.gy(x, z);
+  const all = [...map.extracts.map(([x, z]) => [x, z]), ...map.spawns.squads, ...map.spawns[0], ...map.spawns[1], ...map.spawns.ffa, map.boss, ...map.drops];
+  for (const [x, z, q] of all) { const y = Y(x, z, q); assert.ok(w.free(x, y + .02, z, 1.8), `punto occupato ${x},${z},${y}`); assert.ok(n.walkable(x, z, y), `non percorribile ${x},${z},${y}`); assert.ok(n.path(from[0], from[1], x, z, from[2], y), `irraggiungibile ${x},${z},${y}`); }
+  for (const { x, y, z, t } of map.loot) { const [a, b, c] = n.pos(n.snap(x, z, y)); assert.ok(Math.hypot(a - x, b - z) < 1.8 && Math.abs(c - y) < .5, `cassa ${t} ${x},${y},${z}`); }
+  for (const [x, z, y] of map.shops) { const [a, b, c] = n.pos(n.snap(x, z, y)); assert.ok(Math.hypot(a - x, b - z) < 2.4 && Math.abs(c - y) < .5); }
+  for (const [x, y, z] of map.snipers) assert.ok(w.free(x, y + .02, z, 1.8) && y - w.floor(x, y + .1, z) < .1);
+  const s = newState(from[0], from[2] + .01, from[1]); let q = 0;
+  for (const [tx, tz, ty] of [[-30, 5, 8], [-35, -5, 11], [-31.5, 1, 14], [-34, 0, 2], [-8, -8.5, 5], [16, 0.5, 2], [35, 3, 5], [47, 0, 11], [42, 0, 8], [-9.5, 7, 8], [-44, 0, 2]]) {
+    const p = n.path(s.x, s.z, tx, tz, s.y, ty); assert.ok(p, `percorso ${tx},${tz},${ty}`); let k = 0;
+    while (p.length && k++ < 6000) { const [a, b] = p[0]; if (Math.hypot(a - s.x, b - s.z) < .5) { p.shift(); continue; } step(s, [q++, BTN.F, Math.atan2(s.x - a, s.z - b), 0, -1, 0], TICK, w); }
+    assert.ok(!p.length && Math.abs(s.y - ty) < .6, `bloccato a ${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)} verso ${tx},${tz},${ty}`);
+  }
+});
+
+test('nave: raid, estrazione dal ponte giusto, uomo in mare, deathmatch fra i ponti', () => {
+  const { m, ents: [a, b] } = mk('dmz', 2, { map: 'nave' }); const bots = [...m.ents.values()].filter(e => e.ai); assert.ok(bots.length > 10 && bots.length < 35, `bot ${bots.length}`);
+  for (const e of bots) assert.ok(e.s.y > 1.9 && m.world.free(e.s.x, e.s.y, e.s.z, 1.8), 'bot fuori posto'); const clear = () => { for (const e of [...m.ents.values()]) if (e.ai) m.ents.delete(e.id); }; clear();
+  const [x, z] = m.map.extracts[0]; Object.assign(a.s, { x, z, y: 8, cash: 300 }); let q = 0; for (let i = 0; i < 100; i++) { a.credit = 10; m.commands(a, [[++q, BTN.USE, 0, 0, -1, 0]]); } assert.equal(m.ex[0].st, 1);
+  clear(); stroll(m, EXTRACT.inbound + EXTRACT.landed + 1); assert.equal(a.st, 'out');
+  Object.assign(b.s, { x: 20, z: 20, y: .2 }); stroll(m, .2); assert.equal(b.st, 'dead', 'chi cade in mare muore');
+  const d = mk('ffa', 1, { map: 'nave' }), ys = new Set(); for (let i = 0; i < 120; i++) { stroll(d.m, 1); for (const e of d.m.ents.values()) if (e.ai && e.alive) { ys.add(Math.round((e.s.y - 2) / 3)); assert.ok(e.s.y > 1.9, `bot a quota ${e.s.y}`); } }
+  const k = [...d.m.ents.values()].reduce((s, e) => s + e.k, 0); assert.ok(k > 2, `uccisioni ${k}`); assert.ok(ys.size > 2, 'i bot cambiano ponte');
+});
+
+test('piastre: basta un tocco, sparare annulla, tenendo premuto se ne montano altre', () => {
+  const w = new World({ hx: 20, hz: 20, boxes: [] }), s = newState(0, 0, 0); let q = 0; const go = (b, n) => { for (let i = 0; i < n; i++) step(s, [q++, b, 0, 0, -1, 0], TICK, w); };
+  Object.assign(s, { pl: 3, ar: 0 }); go(0, 5); go(BTN.PLATE, 2); go(0, 80); assert.equal(s.ar, 50); assert.equal(s.pl, 2); go(0, 80); assert.equal(s.pl, 2, 'un tocco, una piastra');
+  go(BTN.PLATE, 2); go(0, 20); go(BTN.FIRE, 2); go(0, 80); assert.equal(s.ar, 50); assert.equal(s.pl, 2); go(BTN.PLATE, 150); assert.equal(s.ar, 150); assert.equal(s.pl, 0);
+});
+
+test('deathmatch: chi muore lascia l\'arma, si raccoglie con F e dopo un po\' sparisce', () => {
+  const { m, ents: [a, b] } = mk('tdm', 2, { bots: false }); assert.equal(a.s.pl, 2); b.s.w[0] = [4, 0, 5]; a.protect = b.protect = 0; Object.assign(a.s, { x: b.s.x, y: b.s.y, z: b.s.z }); m.hurt(b, 999, a, 2, false, [0, 0, 0]);
+  const g = [...m.items.values()].find(i => i.k === 'wpn'); assert.ok(g && g.a === 4); let q = 0; Object.assign(g, { x: a.s.x, z: a.s.z, y: a.s.y }); assert.equal(m.findUse(a)?.k, 'it');
+  for (let i = 0; i < 3; i++) { a.credit = 10; m.commands(a, [[++q, BTN.USE, a.yaw, 0, -1, 0]]); } assert.equal(a.s.w[1][0], 4); assert.equal(a.s.slot, 1); assert.ok(![...m.items.values()].includes(g));
+  m.drop('wpn', a.s.x, a.s.y, a.s.z, 5, 0); assert.ok(m.items.size); Object.assign(a.s, { x: 0, z: 0 }); stroll(m, 47); assert.equal(m.items.size, 0);
 });
