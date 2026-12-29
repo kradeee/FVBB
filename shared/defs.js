@@ -54,6 +54,7 @@ export const REVIVE_TIME = 3, BLEED_TIME = 40;
 
 export const OPTS = {
   mode: ['tdm', 'ffa', 'dmz'],
+  map: ['citta', 'porto', 'molo'],
   limit: [15, 30, 50],
   mins: [5, 8, 12, 15],
   diff: [0, 1, 2],

@@ -1,11 +1,13 @@
 # Porto Cenere
 
-Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo 6 giocatori. Three.js nel client, server Node autorevole via WebSocket. I suoni sono generati dal codice; texture, cielo e modelli stanno in `public/assets` (circa 27 MB, scaricati al primo avvio).
+Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo 6 giocatori. Three.js nel client, server Node autorevole via WebSocket. I suoni sono generati dal codice, tranne le voci di chi viene colpito, che sono registrazioni; texture, cielo, modelli e voci stanno in `public/assets` (circa 30 MB, scaricati al primo avvio).
 
 ## Modalità
 
-- **Estrazione**: due squadre da 3 su una mappa di 240×240 m con bot. Si aprono casse, si raccoglie bottino, si compra al distributore, si chiama l'elicottero. Conta solo ciò che si porta fuori. A terra si può essere rianimati.
-- **Deathmatch a squadre** e **Tutti contro tutti**: arena Molo 7 con rientro automatico. I posti vuoti possono andare ai bot.
+- **Estrazione**: due squadre da 3 su una mappa con bot. Si aprono casse, si raccoglie bottino, si compra al distributore, si chiama l'elicottero. Conta solo ciò che si porta fuori. A terra si può essere rianimati.
+- **Deathmatch a squadre** e **Tutti contro tutti**: rientro automatico. I posti vuoti possono andare ai bot.
+
+Le mappe si scelgono nella stanza: **Città fantasma** (104×116 m, per tutte le modalità, predefinita), **Porto Cenere** (240×240 m, solo Estrazione), **Molo 7** (solo deathmatch).
 
 ## Comandi
 
@@ -42,7 +44,9 @@ Usa una sola istanza: le stanze vivono in memoria. Un riavvio del server chiude 
 | Cartella | Contenuto |
 |---|---|
 | `shared/defs.js` | armi, prezzi, tempi: il bilanciamento si tocca qui |
-| `shared/map.js` | le due mappe |
+| `shared/map.js` | le tre mappe |
+| `shared/ghost.js` | collisioni della Città fantasma, ricavate dal modello |
+| `public/js/reload.js` | animazioni di ricarica: tempi, mano sinistra, pezzi mobili delle armi |
 | `shared/sim.js` | movimento, armi e collisioni, identici su client e server |
 | `server/` | stanze, partita, bot, navigazione |
 | `public/` | client Three.js, interfaccia, audio |
@@ -75,6 +79,7 @@ Personaggi, armi, mezzi ed edifici vengono da Sketchfab, scaricati dalla raccolt
 
 **Ambiente**
 
+- [[FPS MAP] Ghost city](https://sketchfab.com/3d-models/22cc8a89046a42b4b22438b9f7207176) di Rzyas, che include [Burned-out Cars](https://sketchfab.com/3d-models/burned-out-cars-701066df6b914fd08318524c7ccd96a7) e [Graffiti van template](https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2) di Renafox
 - [Freight shipping container - Rusted](https://sketchfab.com/3d-models/2b787d1a02174d0bbca9eac34eb3a486) di Sousinho
 - [Burned-out Cars](https://sketchfab.com/3d-models/701066df6b914fd08318524c7ccd96a7) di Renafox
 - [M725 Military Ambulance](https://sketchfab.com/3d-models/fbeafdb305114e4eb331d1b69d5fe094) di Renafox
@@ -90,6 +95,12 @@ Personaggi, armi, mezzi ed edifici vengono da Sketchfab, scaricati dalla raccolt
 - [Russian Transport Heli](https://sketchfab.com/3d-models/ab981d28f7124a489cd1b1992b2e467b) di SpatialNeglect
 
 I due operatori di SpatialNeglect usano a loro volta elementi di ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin e Mayess. Modifiche: scala, posa, riduzione dei poligoni e delle texture, unione dei materiali; tolti gli accessori non usati, il marchio dai container e le armi incluse nei personaggi.
+
+**Voci** (tagliate, convertite in mono e unite in un solo file)
+
+- [11 male human pain/death sounds](https://opengameart.org/content/11-male-human-paindeath-sounds) di Michel Baradari, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- "Helmut Scream" di creativeheroes ([freesound 84353](https://freesound.org/s/84353/)), CC BY 3.0, dalla raccolta [Aargh! (male screams)](https://opengameart.org/content/aargh-male-screams) di congusbongus; altre grida della raccolta di JohnsonBrandEditing, CC0
+- [Grunts of male death and pain](https://opengameart.org/content/grunts-male-death-and-pain) di thebardofblasphemy e [Pain sounds by EmoPreben](https://opengameart.org/content/pain-sounds-by-emopreben), CC0
 
 ## Prestazioni
 

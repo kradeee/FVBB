@@ -1,5 +1,7 @@
-// Suoni sintetizzati con WebAudio: nessun file da scaricare.
-let ac, master, noise, vol = .7;
+// Suoni sintetizzati con WebAudio; solo le voci sono registrazioni (assets/snd/voices.mp3).
+let ac, master, noise, voices, vbuf, vol = .7;
+// inizio e durata di ogni grido nel file
+const VOICE = {die: [[0.0, 0.82], [0.94, 0.99], [2.05, 0.56], [2.73, 0.81], [3.66, 0.89], [4.67, 1.05], [5.84, 1.33], [7.29, 0.84], [8.25, 2.145], [10.515, 1.645], [12.28, 1.815], [14.215, 1.315]], hurt: [[15.65, 0.48], [16.25, 0.53], [16.9, 0.51], [17.53, 0.62], [18.27, 0.57], [18.96, 0.51], [19.59, 0.4], [20.11, 0.43], [20.66, 0.435], [21.215, 0.57], [21.905, 0.645], [22.67, 0.545]]};
 export function setVolume(v) { vol = v; if (master) master.gain.value = v; }
 export function unlock() {
   if (!ac) {
@@ -8,6 +10,7 @@ export function unlock() {
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   if (ac.state === 'suspended') ac.resume();
+  voices ??= fetch('/assets/snd/voices.mp3?v=4').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { vbuf = b; }).catch(() => {});
 }
 const L = { x: 0, y: 0, z: 0, yaw: 0 };
 export function listener(x, y, z, yaw) { L.x = x; L.y = y; L.z = z; L.yaw = yaw; }
@@ -43,7 +46,9 @@ const S = {
   kill(o, t) { tone(o, t, .1, 'triangle', 700, 640, .35); tone(o, t + .08, .2, 'triangle', 1050, 980, .35); },
   ow(o, t) { burst(o, t, .12, 'lowpass', 900, 150, .7); tone(o, t, .12, 'sine', 150, 60, .5); },
   click(o, t) { burst(o, t, .03, 'highpass', 3000, 3500, .25); },
-  reload(o, t, d) { for (const [k, g] of [[.08, .3], [.45, .25], [.62, .4], [.88, .4]]) { burst(o, t + d * k, .05, 'bandpass', 2200, 1100, g, 2); tone(o, t + d * k, .03, 'square', 320, 180, g * .15); } },
+  // 0 il caricatore si stacca, 1 si aggancia, 2 l'otturatore scorre
+  reload(o, t, [d, L]) { for (const [k, n] of L) { const a = t + d * k; if (n === 2) { burst(o, a, .09, 'bandpass', 1500, 3200, .34, 1.6); burst(o, a + .07, .04, 'bandpass', 2600, 1300, .45, 2); } else { burst(o, a, .05, 'bandpass', n ? 2300 : 1700, n ? 1000 : 2200, n ? .5 : .3, 2); tone(o, a, .04, 'square', n ? 300 : 420, 170, n ? .08 : .04); } } },
+  fall(o, t) { burst(o, t, .16, 'lowpass', 340, 60, .8); burst(o, t + .09, .1, 'bandpass', 900, 400, .16); },
   plate(o, t) { burst(o, t, .25, 'bandpass', 700, 1500, .3); tone(o, t + .22, .08, 'triangle', 420, 260, .4); },
   boom(o, t) { burst(o, t, 1.3, 'lowpass', 1700, 50, 1.5); tone(o, t, .6, 'sine', 95, 25, 1.4); burst(o, t, .06, 'highpass', 1500, 3000, .7); },
   got(o, t) { tone(o, t, .07, 'sine', 780, 800, .16); tone(o, t + .06, .1, 'sine', 1170, 1180, .16); },
@@ -54,6 +59,13 @@ const S = {
   whoosh(o, t) { burst(o, t, .22, 'bandpass', 500, 1800, .25, 1.2); },
 };
 export function play(n, { pos, gain = 1, range, arg } = {}) { if (!ac || ac.state !== 'running') return; const o = out(pos, gain, range); if (o) S[n](o, ac.currentTime + .001, arg); }
+
+/** Grido registrato: 'die' o 'hurt'. seed rende riconoscibile la voce di ciascuno. */
+const lastV = {};
+export function voice(kind, seed, { pos, gain = 1, range = 60 } = {}) {
+  if (!vbuf || ac?.state !== 'running') return; const o = out(pos, gain, range), L = VOICE[kind]; if (!o) return; let i = Math.random() * L.length | 0; if (i === lastV[kind]) i = (i + 1) % L.length; lastV[kind] = i;
+  const s = ac.createBufferSource(); s.buffer = vbuf; s.playbackRate.value = .88 + (seed * 37 % 17) / 17 * .2 + Math.random() * .04; s.connect(o); s.start(0, L[i][0], L[i][1]);
+}
 
 /** Rotore dell'elicottero: ronzio continuo regolato dalla distanza. */
 let rotor;

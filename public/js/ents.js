@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { Soup, vmat, GUNS } from './geo.js';
 import { AS, weather } from './assets.js';
-import { FLAG, TIERS } from '/shared/defs.js';
+import { splitGun, applyParts, lidOffset, pose } from './reload.js';
+import { FLAG, TIERS, WEAPONS } from '/shared/defs.js';
 
 export const FFA_COL = ['#2f8f8a', '#c4512f', '#d0a02e', '#6d5a94', '#5f7d3a', '#a8a08e'];
 export const teamCol = (mode, team) => team === 99 ? '#5d5a48' : mode === 'ffa' ? FFA_COL[team % 6] : ['#2f8f8a', '#c4512f'][team];
@@ -16,14 +17,26 @@ function charMat(n, col, type) {
   if (!t) return m; return tints[n + t] ??= weather(Object.assign(m.clone(), { color: new THREE.Color(t) }), 'prop');
 }
 
+const split = [], v0 = new THREE.Vector3();
 /** Modello dell'arma: canna verso -z, impugnatura nell'origine. */
 export function gunModel(id, shadow) {
-  const d = GUNS[id], o = new THREE.Group(), i = new THREE.Group(); o.add(i);
-  for (const p of AS.guns[d.mesh]) { const m = new THREE.Mesh(p.geo, p.mat); m.applyMatrix4(p.mx); m.castShadow = !!shadow; i.add(m); } return o;
+  const o = new THREE.Group(); o.part = {};
+  for (const p of split[id] ??= splitGun(id, AS.guns[GUNS[id].mesh])) {
+    let g = o.part[p.name]; if (!g) { g = o.part[p.name] = new THREE.Group(); o.add(g); }
+    const m = new THREE.Mesh(p.geo, p.mat); m.applyMatrix4(p.mx); if (p.name === 'lid') m.position.add(v0.fromArray(lidOffset)); m.castShadow = !!shadow; g.add(m);
+  }
+  applyParts(o, null); return o;
 }
-/** Braccia in prima persona: destra sull'impugnatura (origine), sinistra sotto l'astina. */
+/** Braccia in prima persona, con le dita che si muovono: destra sull'impugnatura (origine), sinistra sotto l'astina. */
 export function armsModel() {
-  const o = new THREE.Group(); for (const side of ['R', 'L']) { const g = o[side] = new THREE.Group(); for (const p of AS.guns['arm' + side]) { const m = new THREE.Mesh(p.geo, p.mat); m.applyMatrix4(p.mx); g.add(m); } o.add(g); } return o;
+  const o = new THREE.Group(); let at = 0;
+  for (const side of ['R', 'L']) {
+    const g = o[side] = new THREE.Group(), p = AS.guns['arm' + side][0], A = p.geo.attributes.position, n = A.count, P = new Float32Array(n * 3), D = new Float32Array(n * 3), d = new Int16Array(AS.armMorph, at, n * 3), geo = new THREE.BufferGeometry(), N = new Float32Array(n * 3), nm = new THREE.Matrix3().getNormalMatrix(p.mx); at += n * 6;
+    for (let i = 0; i < n; i++) { v0.fromBufferAttribute(A, i).applyMatrix4(p.mx).toArray(P, i * 3); v0.fromBufferAttribute(p.geo.attributes.normal, i).applyMatrix3(nm).normalize().toArray(N, i * 3); } for (let i = 0; i < n * 3; i++) D[i] = d[i] / 1e5;
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', p.geo.attributes.uv); geo.setIndex(p.geo.index);
+    geo.morphAttributes.position = [new THREE.BufferAttribute(D, 3)]; geo.morphTargetsRelative = true; const m = new THREE.Mesh(geo, p.mat); g.add(m); g.morph = m.morphTargetInfluences; o.add(g); // destra: dito sul grilletto; sinistra: mano aperta
+  }
+  const s = o.shell = new THREE.Mesh(new Soup().C(0, 0, 0, .0105, .05, '#a3261c', Math.PI / 2).C(0, 0, .022, .011, .014, '#c9a04a', Math.PI / 2).geo(), vmat); s.position.set(0, .012, -.03); s.visible = false; o.L.add(s); return o;
 }
 /** Centro della mano sinistra rispetto al polso, nella posa base. */
 function palmL(S) {
@@ -65,11 +78,12 @@ export class Char {
     pel.position.y = this.hy - .015 - cr * .4 - dn * .86 + Math.abs(Math.sin(this.phase)) * a * .045 - a * .025; pel.position.z = this.pz + run * .15 + cr * .03; pel.rotation.set(-dn * 1.38 - run * .16, -this.side * .55 * a, Math.sin(this.phase) * a * .025);
     const up = pitch * .5 + run * .06; B.spine.rotation.set(up - cr * .1 + dn * .5, this.side * .3 * a, 0); B.chest.rotation.set(up - run * .32 - busy * .1 + dn * .55 + Math.sin(this.phase * 2) * a * .012, this.side * .25 * a + run * .5, 0);
     B.head.rotation.set(run * .3 + busy * -.25 + dn * .3, -run * .5, 0); B.armR.rotation.x = this.kick * .05 - busy * .18; B.foreR.rotation.x = this.kick * .05 - busy * .15; B.armL.rotation.set(busy * -.35, busy * -.25, 0); B.handR.rotation.x = this.kick * .06;
-    if (this.gun && this.lod.getCurrentLevel() < 2) this.reach((1 - busy) * (1 - dn));
+    const rel = fl & FLAG.RELOAD && this.gid >= 0; this.rt = rel ? (this.rt || 0) + dt : 0;
+    if (this.gun && this.lod.getCurrentLevel() < 2) { const r = rel ? pose(this.gid, Math.min(1, this.rt / WEAPONS[this.gid].reload), GUNS[this.gid].fore) : null; if (r || this.wasRel) applyParts(this.gun, r); this.wasRel = !!r; this.reach((rel ? 1 : 1 - busy) * (1 - dn), r?.hand); }
   }
   /** Porta la mano sinistra sull'astina dell'arma impugnata (due ossa, gomito in basso). */
-  reach(w) {
-    if (w < .02) return; const B = this.b, f = GUNS[this.gid].fore, S0 = B.armL.position, a = B.foreL.position.length(), u = v4.copy(B.handL.position).add(this.palm), b = u.length(), T = v1; let D = 0;
+  reach(w, f = GUNS[this.gid].fore) {
+    if (w < .02) return; const B = this.b, S0 = B.armL.position, a = B.foreL.position.length(), u = v4.copy(B.handL.position).add(this.palm), b = u.length(), T = v1; let D = 0;
     for (const k of [1, .85, .7, .55, .4]) { // se l'arma e' lunga la mano arretra lungo la canna
       T.set(f[0], f[1] - .03, f[2] * k).add(this.hold.position); for (const n of ['handR', 'foreR', 'armR']) T.applyQuaternion(B[n].quaternion).add(B[n].position); D = T.distanceTo(S0); if (D < (a + b) * .98) break;
     }
@@ -77,9 +91,21 @@ export class Char {
     const E = p.multiplyScalar(Math.sqrt(Math.max(0, a * a - x * x))).addScaledVector(e, x), W = e.multiplyScalar(D).sub(E).normalize(); // gomito e direzione dell'avambraccio
     q1.setFromUnitVectors(T.copy(B.foreL.position).normalize(), E.normalize()); q2.setFromUnitVectors(u.normalize(), W); q2.premultiply(qi.copy(q1).invert()); B.armL.quaternion.slerp(q1, w); B.foreL.quaternion.slerp(q2, w);
   }
-  fall(t) { // cade, poi si affloscia
-    const k = Math.min(1, t / .55), e = k * k * (3 - 2 * k), B = this.b, s = this.dir; B.pelvis.rotation.set(s * e * 1.5, 0, e * .18); B.pelvis.position.y = this.hy - e * (this.hy - .17) + Math.sin(k * Math.PI) * .03;
-    B.spine.rotation.set(-s * e * .12, e * .25, 0); B.chest.rotation.set(s * e * .1, e * .2, 0); B.head.rotation.set(s * e * .35, e * .5, 0); B.thighR.rotation.set(s > 0 ? e * .5 : e * .12, 0, e * .22); B.thighL.rotation.set(e * .08, 0, -e * .3); B.shinR.rotation.x = -e * .9; B.shinL.rotation.x = -e * .25; B.armR.rotation.set(-e * .5, 0, e * .5); B.armL.rotation.set(-e * .7, 0, -e * .8);
+  /** Prepara la caduta. back: colpito da davanti; kind 0 si affloscia, 1 sbalzato, 2 si gira su un fianco. */
+  die(back, kind, push) { this.dir = back ? 1 : -1; this.kind = kind; this.push = push; this.from = this.root.position.clone(); this.yaw0 = this.root.rotation.y; this.settled = false; this.arm = .6 + Math.random() * .7; this.head = (Math.random() - .5) * 1.2; this.bend = .4 + Math.random() * .6; if (this.gun) applyParts(this.gun, null); }
+  fall(t) {
+    if (this.settled) return; const B = this.b, s = this.dir, K = this.kind, ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, slow = K === 0 ? 1 : 0;
+    const e1 = ss(t / (.2 + slow * .16)), e2 = ss((t - .06 - slow * .22) / (K === 1 ? .42 : .52)), g = e2 * e2, bn = Math.sin(Math.min(1, Math.max(0, (t - .5 - slow * .24) / .3)) * Math.PI) * .035, buck = e1 * (1 - g) * (slow ? 1 : .45), side = K === 2 ? 1 : 0;
+    this.root.position.lerpVectors(this.from, v1.copy(this.from).add(this.push), ss(t / .7)); this.root.rotation.y = this.yaw0 + side * e2 * 1.1;
+    B.pelvis.position.y = (this.hy - buck * .42) * (1 - g) + (.15 + side * .03) * g + bn; B.pelvis.rotation.set(s * (g * 1.5 + e1 * .12), 0, g * (.12 + side * .75));
+    B.spine.rotation.set(-s * e1 * (1 - g) * .35 - s * g * .1, g * .25, 0); B.chest.rotation.set(-s * e1 * (1 - g) * .3 + s * g * .08, g * .2, 0); B.head.rotation.set(-s * e1 * (1 - g) * .5 + s * (g * .3 + bn * 4), g * this.head, 0);
+    B.thighR.rotation.set(buck * 1.25 + g * (s > 0 ? .75 * this.bend : .15), 0, g * .24); B.thighL.rotation.set(buck * 1.05 + g * .1, 0, -g * .3); B.shinR.rotation.x = -buck * 1.9 - g * (s > 0 ? .5 + this.bend * .8 : .1); B.shinL.rotation.x = -buck * 1.75 - g * (s > 0 ? .28 : .08); B.footR.rotation.x = -g * .5; B.footL.rotation.x = -g * .6;
+    const fl = Math.sin(Math.min(1, t / .55) * Math.PI) * (K === 1 ? 1.3 : .6); B.armR.rotation.set(fl - g * .4, 0, g * this.arm); B.armL.rotation.set(fl * .8 - g * .6, 0, -g * (this.arm + .2)); B.foreR.rotation.set(-g * .2, 0, 0); B.foreL.rotation.set(-g * .1, 0, 0); B.handR.rotation.set(0, 0, 0);
+    if (this.gun && t > .1) { // l'arma scivola via
+      if (!this.g0) { this.root.attach(this.gun); this.g0 = this.gun.position.clone(); this.gq = this.gun.quaternion.clone(); this.g1 = this.g0.clone().add(v2.set(.3 + Math.random() * .35, 0, -s * .2 + (Math.random() - .5) * .5)); this.g1.y = .035; this.gr = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 6.3, Math.PI / 2, 'YXZ')); }
+      const k = Math.min(1, (t - .1) / .42); this.gun.position.lerpVectors(this.g0, this.g1, k); this.gun.position.y = this.g0.y + (this.g1.y - this.g0.y) * k * k; this.gun.quaternion.slerpQuaternions(this.gq, this.gr, Math.min(1, k * 1.1));
+    }
+    if (t > 1.5) this.settled = true;
   }
   muzzle(v) { const d = GUNS[this.gid]; v.set(0, d?.my ?? .05, d?.muzzle ?? -.5); return this.hold.localToWorld(v); }
 }
@@ -137,6 +163,11 @@ export function heliMesh() { // il modello guarda verso +z, in gioco il muso va 
 
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (const [r, a, b] of [[31, 'rgba(120,112,100,.55)', 'rgba(120,112,100,0)'], [13, 'rgba(8,7,6,1)', 'rgba(20,18,16,0)']]) { const d = g.createRadialGradient(32, 32, r * .35, 32, 32, r); d.addColorStop(0, a); d.addColorStop(1, b); g.fillStyle = d; g.fillRect(0, 0, 64, 64); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 /** Traccianti, scintille, fumo, fori e vampate: tutto in pool a dimensione fissa. */
+const poolG = new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2); let poolM;
+function poolTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.filter = 'blur(2px)'; g.fillStyle = 'rgba(52,8,6,.86)'; g.beginPath();
+  for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.2832, r = 42 + Math.sin(a * 3 + 1) * 7 + Math.sin(a * 5) * 5 + Math.sin(a * 2 + 2) * 5; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export class Fx {
   constructor(scene) {
     this.scene = scene; this.n = 500; this.i = 0; this.pt = Array.from({ length: this.n }, () => ({ l: 0 }));
@@ -162,6 +193,8 @@ export class Fx {
     for (let i = 0; i < 3; i++) this.p(b.x, b.y, b.z, n.x * 2 + r() * 2, n.y * 2 + r() * 2 + .8, n.z * 2 + r() * 2, .55, .03, '#6b6257', 1, 10);
     const d = this.dummy; d.position.copy(b).addScaledVector(n, .004); d.lookAt(b.x + n.x, b.y + n.y, b.z + n.z); d.updateMatrix(); this.holes.setMatrixAt(this.hi++ % 160, d.matrix); this.holes.instanceMatrix.needsUpdate = true;
   }
+  /** Macchia di sangue sotto un corpo. */
+  blood() { const o = new THREE.Mesh(poolG, poolM ??= new THREE.MeshStandardMaterial({ map: poolTex(), transparent: true, depthWrite: false, roughness: .7, envMapIntensity: .35, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -20 })); o.rotation.y = Math.random() * 6.3; o.receiveShadow = true; return o; }
   flash(v, k = 1) { this.light.position.copy(v); this.light.intensity = 30 * k; for (let i = 0; i < 2; i++) this.p(v.x, v.y, v.z, 0, 0, 0, .05, .34 * k, '#ffc878', 1); }
   boom(x, y, z) {
     const r = () => Math.random() - .5; this.light.position.set(x, y + 1, z); this.light.intensity = 400;

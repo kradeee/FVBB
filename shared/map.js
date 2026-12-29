@@ -1,6 +1,7 @@
 // Generazione deterministica delle mappe: stessa geometria su server e client.
 import { rand } from './defs.js';
 import { PROPS, HULLS } from './props.js';
+import { GHOST } from './ghost.js';
 
 const RUST = '#b86244', TEAL = '#4a8a8c', OCHRE = '#c08a2d', GREY = '#8b8f8c', NAVY = '#56718e', CREAM = '#cfc3a5', OLIVE = '#66683f';
 const CONT = [RUST, TEAL, OCHRE, GREY, NAVY, RUST, CREAM];
@@ -36,8 +37,11 @@ class Builder {
     seg(cur, a1, y, h);
   }
 
+  /** Quota del suolo: 0 nelle mappe piane. */
+  gy() { return 0; }
+
   /** Oggetto di scena; solid aggiunge l'ingombro per movimento e proiettili. */
-  prop(n, x, z, { y = 0, a = 0, s = 1, solid, col } = {}) {
+  prop(n, x, z, { y = this.gy(x, z), a = 0, s = 1, solid, col } = {}) {
     const d = PROPS[n]; if (!d) return null;
     const c = Math.abs(Math.cos(a)), q = Math.abs(Math.sin(a)), w = (d[0] * c + d[1] * q) * s, e = (d[0] * q + d[1] * c) * s, h = d[2] * s;
     this.decor.push({ t: 'p', n, x, y, z, a, s, col });
@@ -124,18 +128,18 @@ class Builder {
     const r = this.rf, set = HEAPS[r() * HEAPS.length | 0]; let n = 0;
     for (const p of set) for (let t = 0; t < 5; t++) {
       const a = (r() * 4 | 0) * Math.PI / 2 + (PROPS[p][2] < .42 ? r() : 0), px = x + (r() - .5) * 2.6, pz = z + (r() - .5) * 2.6, d = PROPS[p], w = Math.max(d[0], d[1]) / 2;
-      if (this.hits(px - w, px + w, pz - w, pz + w, .05, 1)) continue; this.prop(p, px, pz, { a }); n++; break;
+      const g = this.gy(px, pz); if (this.hits(px - w, px + w, pz - w, pz + w, g + .05, g + 1)) continue; this.prop(p, px, pz, { a }); n++; break;
     }
     return n;
   }
   finish() { for (const f of this.late) f(); this.late = []; return this; }
-  crate(x, z, t, y = 0) {
+  crate(x, z, t, y = this.gy(x, z)) {
     const h = t === 'forte' ? 1 : t === 'medico' ? .7 : .6, w = t === 'armi' ? 1.3 : t === 'scorte' ? .95 : .7;
     this.boxes.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - .32, z1: z + .32, mat: null });
     this.loot.push({ x, y, z, t, h, w });
   }
   /** Container; open: 0 chiuso, 1 percorribile. ax=1 lungo z. */
-  cont(x, z, len, ax, y = 0, col = this.pick(CONT), open = 0) {
+  cont(x, z, len, ax, y = this.gy(x, z), col = this.pick(CONT), open = 0) {
     const W = 2.5, H = 2.6, w = ax ? W : len, d = ax ? len : W;
     if (!open) { this.decor.push({ t: 'cont', x, y, z, len, ax, col }); this.box(x, z, w, d, y, H, 'cont', col); this.boxes.at(-1).model = 1; return; }
     const t = .1;
@@ -147,20 +151,20 @@ class Builder {
   }
   /** Mezzo con ingombro a gradini; ax=1 lungo z, back gira il muso. */
   vehicle(n, x, z, ax, back = false, col) {
-    const s = back ? -1 : 1, w = PROPS[n][0] * .95; let y = 0;
-    for (const [a, b, h] of HULLS[n]) { const c = (a + b) / 2 * s, l = b - a; this.box(ax ? x : x + c, ax ? z + c : z, ax ? w : l, ax ? l : w, y, h - y, null); y = h; }
+    const s = back ? -1 : 1, w = PROPS[n][0] * .95, g = this.gy(x, z); let y = g;
+    for (const [a, b, h0] of HULLS[n]) { const h = g + h0, c = (a + b) / 2 * s, l = b - a; this.box(ax ? x : x + c, ax ? z + c : z, ax ? w : l, ax ? l : w, y, h - y, null); y = h; }
     this.prop(n, x, z, { a: (ax ? 0 : Math.PI / 2) + (back ? Math.PI : 0), solid: false, col: n === 'car' ? col : undefined });
   }
   /** Muretto con pannelli o filo spinato, n moduli da 3 metri. */
-  panels(x, z, n, ax) { const o = [], L = n * 3; if (this.hits(x - (ax ? .5 : L / 2), x + (ax ? .5 : L / 2), z - (ax ? L / 2 : .5), z + (ax ? L / 2 : .5), 0, 2)) return; this.box(x, z, ax ? .5 : L, ax ? L : .5, 0, 2.3, null); for (let i = 0; i < n; i++) { const c = (i - (n - 1) / 2) * 3; this.prop(['fenceA', 'fenceB', 'fenceA', 'fenceC'][i & 3], ax ? x : x + c, ax ? z + c : z, { a: ax ? Math.PI / 2 : 0, solid: false }); } }
-  tower(x, z) { for (const a of [-1.6, 1.6]) for (const b of [-1.6, 1.6]) this.box(x + a, z + b, .4, .4, 0, 7, null); this.box(x, z, 3.6, 3.6, 7, .4, null); this.prop('tower', x, z, { solid: false, a: Math.floor(this.rf() * 4) * Math.PI / 2 }); }
-  barrier(x, z, ax) { this.box(x, z, ax ? .5 : 2.4, ax ? 2.4 : .5, 0, 1, null); this.decor.push({ t: 'jersey', x, z, ax }); }
-  sandbag(x, z, ax, L = 3) { this.box(x, z, ax ? .7 : L, ax ? L : .7, 0, 1.05, null); this.decor.push({ t: 'bags', x, z, ax, L }); }
+  panels(x, z, n, ax) { const g = this.gy(x, z), L = n * 3; if (this.hits(x - (ax ? .5 : L / 2), x + (ax ? .5 : L / 2), z - (ax ? L / 2 : .5), z + (ax ? L / 2 : .5), g + .2, g + 2)) return; this.box(x, z, ax ? .5 : L, ax ? L : .5, g, 2.3, null); for (let i = 0; i < n; i++) { const c = (i - (n - 1) / 2) * 3; this.prop(['fenceA', 'fenceB', 'fenceA', 'fenceC'][i & 3], ax ? x : x + c, ax ? z + c : z, { y: g, a: ax ? Math.PI / 2 : 0, solid: false }); } }
+  tower(x, z) { const g = this.gy(x, z); for (const a of [-1.6, 1.6]) for (const b of [-1.6, 1.6]) this.box(x + a, z + b, .4, .4, g, 7, null); this.box(x, z, 3.6, 3.6, g + 7, .4, null); this.prop('tower', x, z, { solid: false, a: Math.floor(this.rf() * 4) * Math.PI / 2 }); }
+  barrier(x, z, ax) { this.box(x, z, ax ? .5 : 2.4, ax ? 2.4 : .5, this.gy(x, z), 1, null); this.decor.push({ t: 'jersey', x, y: this.gy(x, z), z, ax }); }
+  sandbag(x, z, ax, L = 3) { this.box(x, z, ax ? .7 : L, ax ? L : .7, this.gy(x, z), 1.05, null); this.decor.push({ t: 'bags', x, y: this.gy(x, z), z, ax, L }); }
   crates(x, z, n = 3) {
-    const c = '#a07a4a';
-    this.box(x, z, 1.2, 1.2, 0, 1.2, 'crate', c);
-    if (n > 1) this.box(x + 1.25, z + .1, 1.2, 1.2, 0, 1.2, 'crate', c);
-    if (n > 2) this.box(x + .5, z + .05, 1.1, 1.1, 1.2, 1.1, 'crate', c);
+    const c = '#a07a4a', g = this.gy(x, z);
+    this.box(x, z, 1.2, 1.2, g, 1.2, 'crate', c);
+    if (n > 1) this.box(x + 1.25, z + .1, 1.2, 1.2, g, 1.2, 'crate', c);
+    if (n > 2) this.box(x + .5, z + .05, 1.1, 1.1, g + 1.2, 1.1, 'crate', c);
   }
   tank(x, z, r, h, col = '#c9c3b4') {
     for (const k of [[1, .38], [.92, .7], [.7, .92], [.38, 1]]) this.box(x, z, r * 2 * k[0] * .98, r * 2 * k[1] * .98, 0, h, null);
@@ -168,9 +172,10 @@ class Builder {
   }
   tree(x, z, s) { this.box(x, z, .5, .5, 0, 5 * s, null); this.decor.push({ t: 'tree', x, z, s }); }
   rock(x, z, s) { this.box(x, z, 1.7 * s, 1.5 * s, 0, 1.15 * s, null); this.decor.push({ t: 'rock', x, z, s, a: this.r() * 6 }); }
-  lamp(x, z) { this.box(x, z, .25, .25, 0, 6, null); this.prop('lamp', x, z, { s: 1.55, a: Math.PI / 2, solid: false }); }
+  lamp(x, z) { this.box(x, z, .25, .25, this.gy(x, z), 6, null); this.prop('lamp', x, z, { s: 1.55, a: Math.PI / 2, solid: false }); }
   fence(x, z, n, ax) { this.box(x, z, ax ? .08 : n * 1.92, ax ? n * 1.92 : .08, 0, 2.4, null); for (let i = 0; i <= n; i++) { const o = (i - n / 2) * 1.92; this.prop('fpost', ax ? x : x + o, ax ? z + o : z, { solid: false }); if (i < n) this.prop('fence', ax ? x : x + o + .96, ax ? z + o + .96 : z, { a: ax ? Math.PI / 2 : 0, y: .06, solid: false }); } }
-  clear(x, z, r, y = 3) { return !this.boxes.some(b => b.x0 < x + r && b.x1 > x - r && b.z0 < z + r && b.z1 > z - r && b.y0 < y && b.y1 > .1); }
+  walk(x, z) { return this.gy(x, z) > 0 && ![.6, -.6].some(d => !this.gy(x + d, z) || !this.gy(x, z + d)); }
+  clear(x, z, r, y = 3) { const g = this.gy(x, z); return !this.boxes.some(b => b.x0 < x + r && b.x1 > x - r && b.z0 < z + r && b.z1 > z - r && b.y0 < g + y && b.y1 > g + (g ? .2 : .1)); }
 }
 
 /** Arena da deathmatch: simmetrica per rotazione di 180 gradi. */
@@ -328,6 +333,7 @@ function portoCenere() {
   m.bots.push([-76, -1, 18, 4]);
 
   m.extracts = [[-104, 8, 'Mercato ovest'], [10, -100, 'Pineta nord'], [104, 40, 'Banchina est'], [-10, 104, 'Molo sud']];
+  m.drops = [[-22, -20], [38, 20], [-48, 24], [38, -70], [-10, 60]];
   m.shops = [[-61, -58.5], [50, 34], [18, -30]];
   for (const [x, z] of m.shops) { m.box(x, z, 1.3, .9, 0, 1.9, null); m.decor.push({ t: 'shop', x, z }); }
   m.spawns = { squads: [[-108, 108], [108, 108], [112, 24], [-108, -20], [-4, -112], [-108, 34]] };
@@ -360,8 +366,53 @@ function portoCenere() {
   return m;
 }
 
-const cache = {};
-export function getMap(mode) {
-  const k = mode === 'dmz' ? 'dmz' : 'dm';
-  return cache[k] ??= k === 'dmz' ? portoCenere() : molo7();
+/** "Ghost city" di Rzyas: strada, vicolo, campo coperto e cortile su due quote. */
+function cittaFantasma() {
+  const m = new Builder('Città fantasma', 52, 58, 41), B = t => { const a = GHOST[t]; for (let i = 0; i < a.length; i += 6) m.boxes.push({ x0: a[i], x1: a[i + 1], y0: a[i + 2], y1: a[i + 3], z0: a[i + 4], z1: a[i + 5], mat: null, k: t }); };
+  B('f'); const fl = m.boxes.slice(); m.floors = fl; for (const t of 'wocv') B(t);
+  m.gy = (x, z) => { let y = 0; for (const b of fl) if (x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && b.y1 > y) y = b.y1; return y; };
+  m.model = 'ghost'; m.boxes.push({ x0: -7.5, x1: 23.5, y0: 9.4, y1: 9.7, z0: 17, z1: 48, mat: null, roof: 1 }); // tettoia del campo
+  // le strade finiscono contro barricate di container
+  for (const [x, z, c] of [[-49.4, -43.2, RUST], [-43.4, -39.9, TEAL], [-49.4, 4.6, NAVY], [-43.4, 0, OCHRE], [43.4, -39.9, GREY], [49.4, -43.2, RUST], [43.4, -.2, TEAL], [49.4, 4.4, OLIVE]]) { m.cont(x, z, 6, 0, undefined, c); m.cont(x + (x < 0 ? .5 : -.5), z, 6, 0, m.gy(x, z) + 2.6, CONT[(z + 50 | 0) % 7]); }
+  m.cont(-17.6, -33, 6, 1, m.gy(-20, -33), GREY); m.cont(-17.6, -27.2, 6, 1, m.gy(-20, -30), RUST);
+  // passaggi: gradino in fondo al vicolo e rampa di fianco al cancello
+  for (const [x, z, w, d, h] of [[8, 16.2, 3, .9, .27], [-7.9, 21, .56, 2.9, .79], [-6.78, 21, .56, 2.9, .75]]) { m.box(x, z, w, d, 0, h, 'concrete', '#8f897c'); fl.push(m.boxes.at(-1)); }
+  // strada
+  m.cont(-31, -20.5, 6, 0, undefined, RUST); m.vehicle('ambu', -13, -15, 0, false); m.vehicle('ural', 27.5, -14.5, 0, true); m.vehicle('suv', -45.5, -17, 1, false);
+  for (const [x, z, a] of [[-37, -13, 1], [-22, -21.5, 1], [-6, -13, 0], [6.5, -21.5, 1], [6, -13.2, 1], [22, -21.6, 1], [35, -19.5, 1], [36.5, -12.5, 1], [-45, -28, 0], [-44, -6, 0], [45, -28, 0], [44, -8, 0]]) m.barrier(x, z, a);
+  for (const [x, z, a, L] of [[-25, -13, 1, 3], [-2, -23.4, 0, 3], [13, -13, 1, 3], [31, -23, 0, 3], [-48, -10, 0, 3], [48.2, -22, 0, 3]]) m.sandbag(x, z, a, L);
+  for (const [x, z, n] of [[-38.5, -23.5, 2], [20.5, -12, 2], [38, -23.6, 3], [-49, -30, 3], [49, -33, 2]]) m.crates(x, z, n);
+  // cortile: container da percorrere e da aggirare
+  m.cont(-30, -2, 12, 1, undefined, TEAL, 1); m.cont(-34.5, 12, 6, 0, undefined, OCHRE); m.cont(-24.5, 14, 6, 1, undefined, NAVY); m.cont(-15, 30, 6, 1, undefined, RUST); m.cont(-15, 30, 6, 1, m.gy(-15, 30) + 2.6, GREY);
+  m.cont(-32, 27, 12, 0, undefined, CREAM, 1); m.cont(-21, 42, 6, 0, undefined, TEAL); m.cont(-34, 45, 6, 1, undefined, RUST); m.vehicle('burnA', -20.5, 24, 1); m.vehicle('ural', -35.5, 1, 1); m.tower(-12.5, 52.5);
+  for (const [x, z, a] of [[-26, 5, 0], [-37, 20, 1], [-27, 34, 0], [-12, 38, 1], [-24, 50, 0], [-37, 36, 0]]) m.barrier(x, z, a);
+  for (const [x, z, a, L] of [[-31.5, 19, 0, 4], [-20, 35, 1, 3], [-28, 49, 1, 3]]) m.sandbag(x, z, a, L); for (const [x, z, n] of [[-37.6, 8, 3], [-24, -8, 2], [-11, 44, 2], [-38, 52, 3]]) m.crates(x, z, n);
+  // campo coperto
+  m.cont(2, 27, 6, 0, undefined, NAVY); m.cont(16, 38, 6, 1, undefined, OCHRE); for (const [x, z, a] of [[-3, 33, 1], [9, 33.5, 0], [6, 42, 1], [18, 29, 1], [12, 22.5, 0]]) m.barrier(x, z, a);
+  m.sandbag(-1, 39.5, 0, 3); m.sandbag(18, 24, 0, 3); for (const [x, z, n] of [[-4.5, 45, 3], [20.5, 45, 2], [21, 20, 2], [10.5, 38, 1]]) m.crates(x, z, n);
+  m.barrier(6.9, 6, 0); m.crates(8.8, 11, 1); m.barrier(-17.4, 6, 0);
+  for (const [x, z, t] of [[-22, -36.8, 'armi'], [-20, -36.8, 'medico'], [-36, -23.9, 'scorte'], [-5, -11.4, 'scorte'], [16.5, -23.6, 'medico'], [38.3, -14, 'scorte'], [-50, -36, 'armi'], [-50.2, -2, 'scorte'], [50, -36, 'scorte'], [42.5, -4.5, 'armi'], [-30, -5, 'armi'], [-34, 27, 'medico'], [-38, 32, 'scorte'], [-11, 25, 'scorte'], [-36.5, 54, 'forte'], [-19, 54.5, 'scorte'], [-5.5, 28, 'scorte'], [21.5, 41, 'armi'], [4, 46, 'forte'], [13, 46, 'medico'], [-5.7, 24.5, 'medico'], [9, 14.2, 'scorte']]) m.crate(x, z, t);
+  m.shops = [[2, -23.8], [-38.4, 15.5]]; for (const [x, z] of m.shops) { m.box(x, z, 1.3, .9, m.gy(x, z), 1.9, null); m.decor.push({ t: 'shop', x, y: m.gy(x, z), z }); }
+  m.extracts = [[-45.5, -22.5, 'Via Ovest'], [45.5, -14, 'Via Est'], [-29, 39, 'Cortile']];
+  m.drops = [[-28, 19], [8, 30], [-31, -17], [31, -18]];
+  m.pois.push(['Corso', 0, -17], ['Vicolo', 8, 6], ['Palestra', 8, 33], ['Cortile', -24, 20]);
+  m.bots.push([-28, -17, 6, 2], [4, -17, 8, 3], [30, -18, 6, 2], [8, 28, 8, 3], [-28, 8, 8, 2], [-26, 32, 8, 2], [45, -26, 5, 1], [-45, -30, 5, 1], [-18, 8, 4, 1]); m.boss = [2, 36];
+  m.snipers.push([-12.5, m.gy(-12.5, 52.5) + 7.42, 52.5], [-15, m.gy(-15, 30) + 5.22, 30]);
+  m.spawns = {
+    squads: [[-46, -36], [46, -36], [48.6, -1], [-48.4, -1.5], [-32, 52], [18, 44.5]],
+    0: [[-46, -34], [-47, -26], [-42.5, -31], [-47, -4], [-42, -2.5], [-38.5, -18.5]],
+    1: [[46, -34], [42.5, -26], [47, -28], [47, -6], [43, -12], [38.5, -21]],
+    ffa: [[-46, -34], [46, -34], [48.6, -1], [-48.4, -1.5], [-21.5, -30], [-32, 52], [18, 44], [-38, 24], [-12, 48], [-2, -13], [8, 9], [15, 20], [-25, -5]],
+  };
+  // oggetti lungo i muri, fuori dai passaggi
+  const keep = [[-7.3, 21.3, 3.6], [8, 16.5, 3], [-18, -4, 4], [-21, -31, 3], ...m.extracts.map(e => [e[0], e[1], 8]), ...m.shops.map(e => [e[0], e[1], 3]), ...Object.values(m.spawns).flat().map(e => [e[0], e[1], 2.4])], rf = m.rf, far = (x, z, r = 0) => keep.every(q => Math.hypot(x - q[0], z - q[1]) > q[2] + r);
+  for (const [x, z] of [[-26, -23.8], [26.8, -24], [-39, -12], [10.5, -12.3]]) m.lamp(x, z);
+  for (let i = 0, n = 0; i < 1500 && n < 70; i++) { const x = (rf() * 2 - 1) * 50, z = (rf() * 2 - 1) * 56; if (!m.gy(x, z) || !m.walk(x, z) || !far(x, z) || !m.clear(x, z, .5) || m.clear(x, z, .95)) continue; m.prop(YARD[rf() * YARD.length | 0], x, z, { a: (rf() * 4 | 0) * Math.PI / 2 }); n++; }
+  for (let i = 0, n = 0; i < 400 && n < 9; i++) { const x = -38 + rf() * 60, z = -8 + rf() * 62; if (!m.walk(x, z) || !far(x, z, 1) || !m.clear(x, z, 2)) continue; m.heap(x, z); n++; }
+  m.view = [-6, 9, -17, 34, 3, -17.5]; return m;
 }
+
+/** Mappe scelte dall'host; `sea` e `big` guidano fondale e distanze. */
+const MAPS = { citta: cittaFantasma, porto: portoCenere, molo: molo7 }, cache = {};
+export const mapId = o => typeof o === 'string' ? (MAPS[o] ? o : o === 'dmz' ? 'porto' : 'molo') : o.map === 'porto' && o.mode !== 'dmz' || o.map === 'molo' && o.mode === 'dmz' ? 'citta' : o.map ?? 'citta';
+export function getMap(o) { const k = mapId(o); return cache[k] ??= Object.assign(MAPS[k](), { id: k, big: k === 'porto' }); }

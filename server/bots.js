@@ -11,7 +11,7 @@ function leafy(m, ax, az, bx, bz, d) {
 }
 function look(m, e) {
   const a = e.ai, s = e.s, ey = s.y + eye(s) * e.big; let best = null, bd = 1e9;
-  const range = e.type === 'cecchino' ? [45, 55, 68][m.opts.diff] : m.dmz ? [26, 34, 44][m.opts.diff] : 70, alert = m.now < (a.alert || 0);
+  const range = e.type === 'cecchino' ? [45, 55, 68][m.opts.diff] : m.dmz ? (m.map.big ? [26, 34, 44] : [17, 24, 34])[m.opts.diff] : 70, alert = m.now < (a.alert || 0);
   for (const q of m.ents.values()) {
     if (!q.alive || q.team === e.team || q.s.dn || (m.dmz && m.now < (q.protect || 0))) continue;
     const dx = q.s.x - s.x, dz = q.s.z - s.z, d = Math.hypot(dx, dz);
@@ -51,7 +51,7 @@ export function botThink(m, e, dt) {
       a.tgt = t; a.last = [t.s.x, t.s.z]; a.lostAt = now; a.heard = null; a.vis = true;
       if (!a.called && m.dmz) { // avvisa i vicini
         a.called = true;
-        for (const b of m.ents.values()) if (b.ai && b !== e && b.team === e.team && b.alive && !b.ai.tgt && !b.ai.hold && Math.hypot(b.s.x - s.x, b.s.z - s.z) < [9, 13, 18][m.opts.diff]) b.ai.heard = [t.s.x, t.s.z];
+        for (const b of m.ents.values()) if (b.ai && b !== e && b.team === e.team && b.alive && !b.ai.tgt && !b.ai.hold && Math.hypot(b.s.x - s.x, b.s.z - s.z) < (m.map.big ? [9, 13, 18] : [4, 8, 14])[m.opts.diff]) b.ai.heard = [t.s.x, t.s.z];
       }
     } else a.vis = false;
     if (a.tgt && (!a.tgt.alive || a.tgt.s.dn || (!a.vis && now - (a.lostAt || 0) > 7000))) { a.tgt = a.seen = null; a.path = null; a.called = false; }
@@ -97,7 +97,7 @@ export function botThink(m, e, dt) {
       a.repath = now + (m.dmz ? 2500 + Math.random() * 6000 : 300);
       if (m.dmz) { // nel primo minuto e mezzo le pattuglie stanno lontane dai punti di partenza
         const early = m.endsAt - now > (m.opts.mins * 60 - 90) * 1e3; let q;
-        for (let i = 0; i < 5; i++) { q = m.nav.near(a.home[0], a.home[1], a.home[2]); if (!early || !m.squadSpawn.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 46)) break; q = null; }
+        for (let i = 0; i < 5; i++) { q = m.nav.near(a.home[0], a.home[1], a.home[2]); if (!early || !m.squadSpawn.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < m.far - 2)) break; q = null; }
         if (q) go(m, e, ...q);
       }
       else { // deathmatch: va verso un nemico a caso

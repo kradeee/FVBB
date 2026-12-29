@@ -1,14 +1,14 @@
 // Una partita in corso. Tutto cio' che conta (danni, loot, estrazione) si decide qui.
 import { TICK, BTN, FLAG, WEAPONS, TIERS, VALS, BOX_TYPES, SHOP, EXTRACT, REVIVE_TIME, BLEED_TIME, MAX_PLATES, MAX_ARMOR, MAX_GREN, TEAM_SIZE } from '../shared/defs.js';
 import { World, newState, giveWeapon, height, eye, step, rayBody, falloff, dirOf } from '../shared/sim.js';
-import { getMap } from '../shared/map.js';
+import { getMap, mapId } from '../shared/map.js';
 import { Nav } from './nav.js';
 import { botThink } from './bots.js';
 
 const worlds = {};
-function worldFor(mode) {
-  const k = mode === 'dmz' ? 'dmz' : 'dm';
-  if (!worlds[k]) { const map = getMap(mode), world = new World(map); worlds[k] = { map, world, nav: new Nav(world) }; }
+function worldFor(o) {
+  const k = mapId(o);
+  if (!worlds[k]) { const map = getMap(k), world = new World(map); worlds[k] = { map, world, nav: new Nav(world) }; }
   return worlds[k];
 }
 const R = (v, k = 100) => Math.round(v * k) / k;
@@ -19,7 +19,7 @@ export const BOT_TEAM = 99;
 export class Match {
   constructor(room, players, opts, onEnd) {
     Object.assign(this, { room, opts, onEnd, mode: opts.mode, dmz: opts.mode === 'dmz' });
-    Object.assign(this, worldFor(opts.mode));
+    Object.assign(this, worldFor(opts)); this.far = this.map.big ? 48 : 26; // distanza minima dei nemici alla partenza
     this.t0 = performance.now(); this.now = 0; this.nextId = 1; this.pathBudget = 0; this.over = false;
     this.len = opts.mins * 60; this.endsAt = this.len * 1000;
     this.ents = new Map(); this.players = new Map(); this.items = new Map(); this.nades = [];
@@ -59,7 +59,7 @@ export class Match {
   initBot(e) { e.ai = { react: 0, tgt: null, path: null, next: Math.random() * 300, state: 'roam', err: .1, ex: 0, ey: 0, seenAt: 0, side: 1, cmd: [0, 0, 0, 0, -1, 0] }; }
 
   setupRaid() {
-    for (const [x, z, r, n] of this.map.bots) for (let i = 0; i < Math.max(2, Math.round(n * [.6, .8, 1][this.opts.diff])); i++) this.raidBot(x, z, r);
+    for (const [x, z, r, n] of this.map.bots) for (let i = 0; i < Math.max(this.map.big ? 2 : 1, Math.round(n * [.6, .8, 1][this.opts.diff])); i++) this.raidBot(x, z, r);
     for (const [x, y, z] of this.map.snipers) { const e = this.raidBot(x, z, 1, 'cecchino'); Object.assign(e.s, { x, y, z }); e.ai.hold = true; }
     this.raidBot(...this.map.boss, 2, 'capo');
     this.dropAt = Math.min(this.endsAt * .35, 240e3);
@@ -69,8 +69,8 @@ export class Match {
     const e = this.addEnt({ kind: 'b', team: BOT_TEAM, type, name: { guardia: 'Guardia', corazzato: 'Corazzato', cecchino: 'Cecchino', capo: 'Il Comandante' }[type] });
     this.initBot(e);
     let [px, pz] = this.nav.near(x, z, r);
-    if (this.now < 1000) for (let i = 0; i < 12 && this.squadSpawn.some(q => Math.hypot(q[0] - px, q[1] - pz) < 50); i++) [px, pz] = this.nav.near(x, z, r + i * 2);
-    e.s = newState(px, .07, pz); e.alive = true; e.yaw = Math.random() * 6.28;
+    if (this.now < 1000) for (let i = 0; i < 12 && this.squadSpawn.some(q => Math.hypot(q[0] - px, q[1] - pz) < this.far); i++) [px, pz] = this.nav.near(x, z, r + i * 2);
+    e.s = newState(px, this.world.gy(px, pz) + .07, pz); e.alive = true; e.yaw = Math.random() * 6.28;
     const w = type === 'cecchino' ? 4 : type === 'capo' || type === 'corazzato' ? 5 : pick([1, 1, 2, 2, 3]);
     giveWeapon(e.s, 0, w, type === 'capo' ? 2 : 0); e.s.slot = 0;
     e.s.ar = { guardia: 0, corazzato: 100, cecchino: 0, capo: 250 }[type]; if (type === 'capo') { e.s.hp = 220; e.big = 1.12; }
@@ -90,12 +90,12 @@ export class Match {
         let d = 40;
         for (const q of this.ents.values()) if (q !== e && q.alive) {
           const h = Math.hypot(q.s.x - p[0], q.s.z - p[1]);
-          if (h < 1.2) d = -100; else if (q.team !== e.team) d = Math.min(d, h - (h < 30 && this.world.sees(p[0], 1.6, p[1], q.s.x, q.s.y + 1.5, q.s.z) ? 15 : 0));
+          if (h < 1.2) d = -100; else if (q.team !== e.team) d = Math.min(d, h - (h < 30 && this.world.sees(p[0], this.world.gy(p[0], p[1]) + 1.6, p[1], q.s.x, q.s.y + 1.5, q.s.z) ? 15 : 0));
         }
         d += Math.random() * 6; if (d > best) { best = d; [x, z] = p; }
       }
     }
-    const old = e.s, s = e.s = newState(x, .001, z);
+    const old = e.s, s = e.s = newState(x, this.world.gy(x, z) + .001, z);
     s.sn = old ? old.sn : 0; s.gr = 2; e.alive = true; e.st = 'live'; e.hist.length = 0;
     giveWeapon(s, 0, e.load, 0, undefined, this.dmz ? 2 : 5); s.slot = 0;
     s.ar = 100; s.res[0] = this.dmz ? 45 : 60;
@@ -111,7 +111,7 @@ export class Match {
 
   startInfo(e) {
     return {
-      t: 'start', mode: this.mode, me: e.id, team: e.team, now: this.now, ends: this.endsAt, limit: this.opts.limit, yaw: e.yaw,
+      t: 'start', mode: this.mode, map: this.map.id, me: e.id, team: e.team, now: this.now, ends: this.endsAt, limit: this.opts.limit, yaw: e.yaw,
       items: [...this.items.values()].map(i => this.itemRow(i)), open: this.boxes.filter(b => b.open).map(b => b.i),
       drops: this.boxes.filter(b => b.t === 'drop').map(b => [b.i, b.x, b.y, b.z]), ex: this.ex.map(x => [x.st, x.until]), roster: this.roster(), score: this.score,
     };
@@ -174,7 +174,7 @@ export class Match {
     // il rumore attira i bot
     for (const b of this.ents.values()) if (b.ai && b.alive && !b.ai.tgt && this.enemy(e, b) && Math.hypot(b.s.x - ox, b.s.z - oz) < (id === 4 ? 60 : 32) && !b.ai.hold) { b.ai.heard = [ox, oz]; }
   }
-  botMul(e) { return (this.dmz ? .22 : .36) * [.6, 1, 1.4][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
+  botMul(e) { return (this.dmz ? this.map.big ? .22 : .15 : .36) * [.6, 1, 1.4][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
 
   rewind(q, at) {
     const h = q.hist;
@@ -296,8 +296,8 @@ export class Match {
     }
     if (best) return best;
     for (const b of this.boxes) if (!b.open && near(b.x, b.y, b.z, 2)) return { k: 'box', id: b.i, time: BOX_TYPES[b.t].time, b };
-    for (let i = 0; i < this.ex.length; i++) { const x = this.map.extracts[i]; if (this.ex[i].st === 0 && near(x[0], 0, x[1], 3)) return { k: 'ex', id: i, time: EXTRACT.call }; }
-    for (const [x, z] of this.map.shops) if (near(x, 0, z, 2.6)) return { k: 'shop', id: 0, time: 0 };
+    for (let i = 0; i < this.ex.length; i++) { const x = this.map.extracts[i]; if (this.ex[i].st === 0 && near(x[0], this.world.gy(x[0], x[1]), x[1], 3)) return { k: 'ex', id: i, time: EXTRACT.call }; }
+    for (const [x, z] of this.map.shops) if (near(x, this.world.gy(x, z + 1), z, 2.6)) return { k: 'shop', id: 0, time: 0 };
     return null;
   }
   interact(e, btn) {
@@ -340,7 +340,7 @@ export class Match {
     if (it.k === 'back') {
       const m = [...this.players.values()].find(q => q.team === e.team && q.st === 'dead' && !q.pl.gone);
       if (!m) return no('Nessun compagno da richiamare');
-      this.spawn(m); const [x, z] = this.nav.near(s.x, s.z, 4); m.s.x = x; m.s.z = z; m.s.w[0] = null; m.s.slot = 2;
+      this.spawn(m); const [x, z] = this.nav.near(s.x, s.z, 4); m.s.x = x; m.s.z = z; m.s.y = this.world.gy(x, z) + .001; m.s.w[0] = null; m.s.slot = 2;
       this.say(`${m.name} è tornato in gioco`, e.team); this.pushRoster();
     }
     s.cash -= it.cost; no(`Acquistato: ${it.name}`);
@@ -360,7 +360,7 @@ export class Match {
     this.say(`Elicottero in arrivo: ${name}`);
     // rinforzi nemici convergono sulla zona
     if ([...this.ents.values()].filter(b => b.ai && b.alive).length < 45) for (let k = 0; k < 4; k++) {
-      const a = Math.random() * 6.28, [px, pz] = [this.map.extracts[i][0] + Math.cos(a) * 38, this.map.extracts[i][1] + Math.sin(a) * 38];
+      const a = Math.random() * 6.28, D = this.map.big ? 38 : 24, [px, pz] = [this.map.extracts[i][0] + Math.cos(a) * D, this.map.extracts[i][1] + Math.sin(a) * D];
       const b = this.raidBot(px, pz, 4); b.ai.heard = [...this.map.extracts[i]]; b.ai.home = [this.map.extracts[i][0], this.map.extracts[i][1], 12];
     }
   }
@@ -371,7 +371,7 @@ export class Match {
       if (x.st === 1) { x.st = 2; x.until = this.now + EXTRACT.landed * 1e3; this.say(`Elicottero a terra: ${name}. Resta nel cerchio!`); }
       else if (x.st === 2) {
         x.st = 3; x.until = this.now + EXTRACT.cooldown * 1e3;
-        for (const e of this.players.values()) if (e.alive && Math.hypot(e.s.x - ex, e.s.z - ez) < EXTRACT.radius && e.s.y < 4) {
+        for (const e of this.players.values()) if (e.alive && Math.hypot(e.s.x - ex, e.s.z - ez) < EXTRACT.radius && e.s.y < this.world.gy(ex, ez) + 4) {
           e.got = e.s.cash + e.s.bag.reduce((a, v) => a + VALS[v][1], 0); e.st = 'out'; e.alive = false;
           this.say(`${e.name} è estratto con $${e.got}`); this.to(e, ['out', e.got]);
         }
@@ -407,8 +407,8 @@ export class Match {
     if (this.dmz) {
       this.tickHeli();
       if (this.dropAt && this.now > this.dropAt) {
-        this.dropAt = 0; const [px, pz] = pick([[-22, -20], [38, 20], [-48, 24], [38, -70], [-10, 60]]), [x, z] = this.nav.near(px, pz, 10);
-        const b = { i: this.boxes.length, x, y: 0, z, t: 'drop', open: false }; this.boxes.push(b); this.all(['drop', b.i, x, 0, z]); this.say('Lancio di rifornimenti segnato sulla mappa');
+        this.dropAt = 0; const [px, pz] = pick(this.map.drops), [x, z] = this.nav.near(px, pz, 10);
+        const y = this.world.gy(x, z), b = { i: this.boxes.length, x, y, z, t: 'drop', open: false }; this.boxes.push(b); this.all(['drop', b.i, x, y, z]); this.say('Lancio di rifornimenti segnato sulla mappa');
       }
       for (const m of [180, 60]) if (this['w' + m] === undefined && this.endsAt - this.now < m * 1e3 && this.len > m) { this['w' + m] = 1; this.say(`Ancora ${m / 60} minut${m > 60 ? 'i' : 'o'} per estrarre`); }
       if (![...this.players.values()].some(e => e.alive)) this.finish();

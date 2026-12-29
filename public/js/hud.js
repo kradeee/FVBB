@@ -82,10 +82,11 @@ export function setMap(m) {
   const R = (x0, z0, w, d) => g.fillRect((x0 + HX) * K, (z0 + HZ) * K, Math.max(1, w * K), Math.max(1, d * K));
   g.fillStyle = '#7f7a59'; g.fillRect(0, 0, 9999, 9999);
   for (const f of m.flats) { g.fillStyle = f.mat === 'asphalt' ? '#4f4b45' : f.mat === 'dirt' ? '#988a69' : '#857f74'; R(f.x - f.w / 2, f.z - f.d / 2, f.w, f.d); }
-  for (const b of [...m.boxes].sort((a, c) => a.y1 - c.y1)) { if (b.y1 < .4) continue; if (!b.mat) { g.fillStyle = b.y1 > 4 ? 'rgba(160,150,125,.9)' : 'rgba(70,72,50,.8)'; } else g.fillStyle = b.mat === 'metal' || b.mat === 'cont' ? b.col : b.y1 > 3 ? '#cbbd9f' : '#5d564a'; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); }
+  if (m.floors) { g.fillStyle = '#2b2925'; g.fillRect(0, 0, 9999, 9999); for (const b of m.floors) { const k = 96 + b.y1 * 14 | 0; g.fillStyle = `rgb(${k},${k * .95 | 0},${k * .85 | 0})`; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); } }
+  for (const b of [...m.boxes].sort((a, c) => a.y1 - c.y1)) { if (b.y1 < .4 || b.k === 'f' || b.k === 'v' || b.roof) continue; if (m.floors) { const y = m.gy((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2); if (b.y0 > y + 2 || b.y1 < y + .5) continue; } if (!b.mat) { g.fillStyle = b.y1 > 4 ? 'rgba(160,150,125,.9)' : 'rgba(70,72,50,.8)'; } else g.fillStyle = b.mat === 'metal' || b.mat === 'cont' ? b.col : b.y1 > 3 ? '#cbbd9f' : '#5d564a'; R(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0); }
 }
 export function minimap(me, dots) {
-  const g = mini, S = 200, z = HX > 60 ? 1.7 : 3; g.save(); g.clearRect(0, 0, S, S); g.translate(S / 2, S / 2); g.rotate(me.yaw); g.scale(z / K, z / K); g.translate(-(me.x + HX) * K, -(me.z + HZ) * K); g.drawImage(base, 0, 0); g.restore();
+  const g = mini, S = 200, z = HX > 60 ? 1.7 : HX > 40 ? 2.3 : 3; g.save(); g.clearRect(0, 0, S, S); g.translate(S / 2, S / 2); g.rotate(me.yaw); g.scale(z / K, z / K); g.translate(-(me.x + HX) * K, -(me.z + HZ) * K); g.drawImage(base, 0, 0); g.restore();
   const c = Math.cos(me.yaw), s = Math.sin(me.yaw);
   for (const d of dots) { let x = (d.x - me.x) * z, y = (d.z - me.z) * z; [x, y] = [x * c - y * s, x * s + y * c]; const r = Math.hypot(x, y); if (r > 90) { if (!d.pin) continue; x *= 90 / r; y *= 90 / r; } dot(g, S / 2 + x, S / 2 + y, d, 1); }
   tri(g, S / 2, S / 2, 0, '#f3ead8', 6);

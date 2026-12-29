@@ -7,14 +7,38 @@ import { Nav } from '../server/nav.js';
 import { Match } from '../server/match.js';
 
 const pl = (id, team) => ({ id, name: id, team, load: 2, queue: [], gone: 0, out: [], send(m) { this.out.push(m); } });
-const mk = (mode, n = 2, o = {}) => { let end = null; const ps = Array.from({ length: n }, (_, i) => pl('g' + i, i % 2)); const m = new Match({}, ps, { mode, limit: 15, mins: 12, diff: 1, bots: true, ...o }, e => { end = e; }); return { m, ps, ents: [...m.players.values()], end: () => end }; };
+const mk = (mode, n = 2, o = {}) => { let end = null; const ps = Array.from({ length: n }, (_, i) => pl('g' + i, i % 2)); const m = new Match({}, ps, { mode, limit: 15, mins: 12, diff: 1, bots: true, map: mode === 'dmz' ? 'porto' : 'molo', ...o }, e => { end = e; }); return { m, ps, ents: [...m.players.values()], end: () => end }; };
 const stroll = (m, sec) => { for (let i = 0; i < sec * 20; i++) { m.t0 -= 50; m.tick(.05); m.snapshots(); } };
 
 for (const mode of ['tdm', 'dmz']) test(`mappa ${mode}: rientri, casse ed estrazioni raggiungibili`, () => {
-  const map = getMap(mode), w = new World(map), n = new Nav(w);
+  const map = getMap(mode === 'dmz' ? 'porto' : 'molo'), w = new World(map), n = new Nav(w);
   const pts = mode === 'dmz' ? [...map.extracts, ...map.spawns.squads] : [...map.spawns[0], ...map.spawns[1], ...map.spawns.ffa];
   for (const [x, z] of pts) { assert.ok(w.free(x, .07, z, 1.8), `punto occupato ${x},${z}`); assert.ok(n.walkable(x, z)); }
   if (mode === 'dmz') for (const [x, z] of map.shops) { const [a, b] = n.pos(n.snap(x, z)); assert.ok(Math.hypot(a - x, b - z) < 2.5); }
+});
+
+test('città fantasma: tutto raggiungibile a piedi, quote diverse, corpi mai nel vuoto', () => {
+  const map = getMap('citta'), w = new World(map), n = new Nav(w), from = map.spawns.squads[0];
+  const all = [...map.extracts, ...map.spawns.squads, ...map.spawns[0], ...map.spawns[1], ...map.spawns.ffa, ...map.drops, map.boss];
+  for (const [x, z] of all) { const y = w.gy(x, z); assert.ok(y > 0 && w.free(x, y + .07, z, 1.8), `punto occupato ${x},${z}`); assert.ok(n.walkable(x, z), `non percorribile ${x},${z}`); assert.ok(n.path(...from, x, z), `irraggiungibile ${x},${z}`); }
+  for (const { x, z, t } of map.loot) { const [a, b] = n.pos(n.snap(x, z)); assert.ok(Math.hypot(a - x, b - z) < 1.8, `cassa ${t} ${x},${z}`); }
+  for (const [x, z] of map.shops) { const [a, b] = n.pos(n.snap(x, z)); assert.ok(Math.hypot(a - x, b - z) < 2.5); }
+  for (const [x, y, z] of map.snipers) { assert.ok(w.free(x, y + .02, z, 1.8)); assert.ok(y - w.floor(x, y + .1, z) < .1); }
+  // un pedone vero segue i percorsi: strada, scala, palestra, cancello, cortile, rampa
+  const s = newState(8, w.gy(8, -14) + .01, -14); let q = 0;
+  for (const [tx, tz] of [[8, 25], [-24, 20], [-18, -14], [-46, -36], [46, -34]]) {
+    const p = n.path(s.x, s.z, tx, tz); assert.ok(p, `percorso ${tx},${tz}`); let k = 0;
+    while (p.length && k++ < 3000) { const [a, b] = p[0]; if (Math.hypot(a - s.x, b - s.z) < .5) { p.shift(); continue; } step(s, [q++, BTN.F, Math.atan2(s.x - a, s.z - b), 0, -1, 0], TICK, w); }
+    assert.ok(!p.length, `bloccato a ${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)} verso ${tx},${tz}`); assert.ok(Math.abs(s.y - w.gy(s.x, s.z)) < .5);
+  }
+});
+
+test('città fantasma: raid ed estrazione su terreno rialzato, deathmatch con bot', () => {
+  const { m, ents: [a] } = mk('dmz', 2, { map: 'citta' }); const bots = [...m.ents.values()].filter(e => e.ai); assert.ok(bots.length > 10 && bots.length < 30, `bot ${bots.length}`);
+  for (const e of bots) { assert.ok(e.s.y > .02, 'bot sotto terra'); m.ents.delete(e.id); }
+  const [x, z] = m.map.extracts[0]; Object.assign(a.s, { x, z, y: m.world.gy(x, z), cash: 300 }); let q = 0; for (let i = 0; i < 100; i++) { a.credit = 10; m.commands(a, [[++q, BTN.USE, 0, 0, -1, 0]]); } assert.equal(m.ex[0].st, 1);
+  for (const e of [...m.ents.values()]) if (e.ai) m.ents.delete(e.id); stroll(m, EXTRACT.inbound + EXTRACT.landed + 1); assert.equal(a.st, 'out');
+  const d = mk('ffa', 1, { map: 'citta' }); stroll(d.m, 120); const k = [...d.m.ents.values()].reduce((s, e) => s + e.k, 0); assert.ok(k > 2, `uccisioni ${k}`);
 });
 
 test('la scala porta al tetto e i muri fermano', () => {

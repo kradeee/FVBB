@@ -1,14 +1,14 @@
-// Griglia di navigazione a livello del suolo con A*.
+// Griglia di navigazione con A*: un solo livello, con la quota del suolo di ogni cella.
 export class Nav {
   constructor(world) {
     const { hx, hz } = world;
     this.hx = hx; this.hz = hz; this.w = hx * 2; this.h = hz * 2;
     const n = this.w * this.h;
-    this.ok = new Uint8Array(n);
+    this.ok = new Uint8Array(n); this.y = new Float32Array(n); this.world = world;
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
       const x = i - hx + .5, z = j - hz + .5;
-      let free = 1;
-      world.each(x - .4, .43, z - .4, x + .4, 1.85, z + .4, () => { free = 0; });
+      const y = this.y[j * this.w + i] = world.gy(x, z); let free = world.raised && !y ? 0 : 1;
+      world.each(x - .4, y + .43, z - .4, x + .4, y + 1.85, z + .4, () => { free = 0; });
       this.ok[j * this.w + i] = free;
     }
     // tiene solo la componente connessa piu' grande
@@ -19,13 +19,20 @@ export class Nav {
       while (st.length) {
         const c = st.pop(), x = c % this.w; size[id]++;
         for (const d of [x > 0 ? -1 : 0, x < this.w - 1 ? 1 : 0, -this.w, this.w]) {
-          const q = c + d; if (d && q >= 0 && q < n && this.ok[q] && !comp[q]) { comp[q] = id; st.push(q); }
+          const q = c + d; if (d && q >= 0 && q < n && this.ok[q] && !comp[q] && this.link(c, q)) { comp[q] = id; st.push(q); }
         }
       }
       if (size[id] > (size[best] || 0)) best = id;
     }
     for (let i = 0; i < n; i++) if (comp[i] !== best) this.ok[i] = 0;
     this.g = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Uint32Array(n); this.gen = 0;
+  }
+  /** Si passa a piedi fra due celle vicine: nessun gradino piu' alto del passo. */
+  link(a, b) {
+    if (!this.world.raised) return true; const k = (this.lk ??= new Map()), id = Math.min(a, b) * 65536 + Math.max(a, b); let v = k.get(id); if (v !== undefined) return v;
+    const [x, z] = this.pos(a), [u, w] = this.pos(b); let p = this.y[a]; v = true;
+    for (let i = 1; i <= 8 && v; i++) { const y = i < 8 ? this.world.gy(x + (u - x) * i / 8, z + (w - z) * i / 8) : this.y[b]; if (!y || Math.abs(y - p) > .42) v = false; p = y; }
+    k.set(id, v); return v;
   }
   idx(x, z) {
     const i = Math.max(0, Math.min(this.w - 1, Math.floor(x + this.hx))), j = Math.max(0, Math.min(this.h - 1, Math.floor(z + this.hz)));
@@ -90,7 +97,7 @@ export class Nav {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= W || ny >= this.h) continue;
         const n = ny * W + nx; if (!ok[n]) continue;
-        if (dx && dy && (!ok[y * W + nx] || !ok[ny * W + x])) continue;
+        if (dx && dy && (!ok[y * W + nx] || !ok[ny * W + x]) || !this.link(c, n)) continue;
         const ng = g[c] + (dx && dy ? 1.414 : 1);
         if (stamp[n] !== gen || ng < g[n] - .001) { stamp[n] = gen; g[n] = ng; from[n] = c; push(ng + H(n), n); }
       }

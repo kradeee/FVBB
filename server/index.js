@@ -6,10 +6,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Match } from './match.js';
+import { mapId } from '../shared/map.js';
 import { MAX_PLAYERS, TEAM_SIZE, NET_HZ, OPTS, LOADOUTS } from '../shared/defs.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.bin': 'application/octet-stream', '.json': 'application/json' };
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -35,7 +36,7 @@ const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u20
 class Room {
   constructor() {
     this.code = newCode(); this.players = []; this.match = null; this.hostId = null; this.emptyAt = 0;
-    this.opts = { mode: 'dmz', limit: 30, mins: 12, diff: 0, bots: true };
+    this.opts = { mode: 'dmz', map: 'citta', limit: 30, mins: 12, diff: 0, bots: true };
     rooms.set(this.code, this);
   }
   cast(m) { for (const p of this.players) p.send(m); }
@@ -103,7 +104,8 @@ wss.on('connection', ws => {
       case 'team': if (room && !match && (d.v === 0 || d.v === 1) && room.players.filter(q => q.team === d.v && q !== p).length < TEAM_SIZE) { p.team = d.v; room.sync(); } return;
       case 'load': if (room && LOADOUTS.includes(d.w)) { p.load = d.w; if (ent) ent.load = d.w; room.sync(); } return;
       case 'opts': if (host && !match) {
-        for (const k of ['mode', 'limit', 'mins', 'diff']) if (OPTS[k].includes(d[k])) room.opts[k] = d[k];
+        for (const k of ['mode', 'map', 'limit', 'mins', 'diff']) if (OPTS[k].includes(d[k])) room.opts[k] = d[k];
+        room.opts.map = mapId(room.opts);
         if (typeof d.bots === 'boolean') room.opts.bots = d.bots; room.sync();
       } return;
       case 'start': if (host) room.start(); return;

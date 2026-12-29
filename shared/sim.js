@@ -7,7 +7,7 @@ export const RADIUS = .35;
 /** Mondo statico fatto di parallelepipedi allineati agli assi, indicizzati in griglia. */
 export class World {
   constructor(map) {
-    this.hx = map.hx; this.hz = map.hz;
+    this.hx = map.hx; this.hz = map.hz; this.gy = map.floors ? map.gy : () => 0; this.raised = !!map.floors;
     this.ox = -map.hx - 8; this.oz = -map.hz - 8;
     this.nx = Math.ceil((map.hx * 2 + 16) / CELL); this.nz = Math.ceil((map.hz * 2 + 16) / CELL);
     this.cells = Array.from({ length: this.nx * this.nz }, () => []);

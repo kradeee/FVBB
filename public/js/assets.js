@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { vmat } from './geo.js';
 
 export const AS = { tex: {}, props: {}, loot: {}, guns: {}, trunk: null, clumps: null, chars: {}, sky: null, leaf: null };
-const CHARS = ['swat', 'fsb', 'army', 'cro', 'cult'], BASE = '/assets/', VER = '?v=3', // da aumentare quando cambiano i file: il browser li tiene in cache un giorno
+const CHARS = ['swat', 'fsb', 'army', 'cro', 'cult'], BASE = '/assets/', VER = '?v=4', // da aumentare quando cambiano i file: il browser li tiene in cache un giorno
    KINDS = ['wall', 'slab', 'asphalt', 'dirt', 'grass', 'gravel', 'plaster', 'brick', 'cont', 'metal', 'wood', 'floor', 'paint', 'roof'];
 
 export const SKY = { t: { value: null }, s: { value: 1 }, time: { value: 0 }, lite: { value: 0 } };
@@ -94,9 +94,9 @@ export async function loadAll(progress) {
   await Promise.all([
     ...KINDS.flatMap(k => { const t = AS.tex[k] = {}; return ['d', 'n', 'r'].map(c => job(1, tx(k + '_' + c, c === 'd').then(q => { t[c] = q; }))); }),
     man.then(m => { for (const k of KINDS) { AS.tex[k].m = m[k][0]; AS.tex[k].avg = m[k].slice(1); } }),
-    job(16, glb('props').then(p => { Object.assign(AS.props, p); })), job(21, glb('city').then(p => { Object.assign(AS.props, p); })), job(1, glb('loot').then(p => { AS.loot = p; })), job(5, glb('guns').then(p => { AS.guns = p; })), job(1, glb('trunk').then(p => { AS.trunk = p.trunk; })),
+    job(16, glb('props').then(p => { Object.assign(AS.props, p); })), job(21, glb('city').then(p => { Object.assign(AS.props, p); })), job(4, gl.loadAsync(BASE + 'ghost.glb' + VER).then(g => { g.scene.updateMatrixWorld(true); AS.ghost = []; g.scene.traverse(o => { if (o.isMesh) AS.ghost.push(o); }); })), job(1, glb('loot').then(p => { AS.loot = p; })), job(5, glb('guns').then(p => { AS.guns = p; })), job(1, glb('trunk').then(p => { AS.trunk = p.trunk; })),
     job(1, tx('leaf', true).then(t => { AS.leaf = t; })), job(3, tx('sky').then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping; AS.sky = t; })),
-    get('clumps.json', 'json').then(c => { AS.clumps = c; }), ...CHARS.map(n => job(3, loadChar(n))),
+    get('clumps.json', 'json').then(c => { AS.clumps = c; }), get('arms.bin', 'arrayBuffer').then(b => { AS.armMorph = b; }), ...CHARS.map(n => job(3, loadChar(n))),
   ]);
   const p = AS.tex.paint; Object.assign(vmat, { map: p.d, normalMap: p.n, roughness: .62, metalness: .1 }); vmat.color.setRGB(...p.avg.map(a => 1 / a)); vmat.normalScale.setScalar(.6); weather(vmat, 'plain'); vmat.needsUpdate = true;
 }
