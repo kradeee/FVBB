@@ -37,9 +37,43 @@ Con `?debug` nell'URL il client espone `window.__pc`.
 
 ## Risorse grafiche
 
-Tutte con licenza CC0, ridotte e convertite per il web.
+Texture, cielo, arredi, vegetazione e oggetti piccoli vengono da [Poly Haven](https://polyhaven.com) (CC0).
 
-- [Poly Haven](https://polyhaven.com): texture dei materiali, cielo HDRI, arredi, vegetazione e oggetti di scena.
-- [OpenGameArt](https://opengameart.org): modelli AKM, KSR-29, M4A1 e Hunting Rifle; "Low Poly Modern Soldier" di erik90mx.
+Personaggi, armi, mezzi ed edifici vengono da Sketchfab, scaricati dalla raccolta [Objaverse](https://huggingface.co/datasets/allenai/objaverse), con licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.it): si possono usare e modificare, ma i crediti qui sotto e la pagina `public/crediti.html` devono restare.
+
+**Personaggi**
+
+- [S.W.A.T. Operator](https://sketchfab.com/3d-models/9e82fabf26194896b5ad4a364d864eab) di SpatialNeglect
+- [FSB Operator](https://sketchfab.com/3d-models/43a561e941704eefb1ab0614be4f0049) di SpatialNeglect
+- [Army soldier Character](https://sketchfab.com/3d-models/cc995450452744ec8f852d8bf5f335d6) di joneborden123
+- [Soldier Crouched Alert Anim](https://sketchfab.com/3d-models/9b73b36ba2184bd1bde5b42810752b69) di britdawgmasterfunk
+- [Cultist armed](https://sketchfab.com/3d-models/63af0c04ad5d4d6180c15dd0c09d6a3a) di DJMaesen
+
+**Armi**
+
+- [Heckler & Koch USP Pistol](https://sketchfab.com/3d-models/972e3643000246e8959a6df509557bcc) di Urpo
+- [AR-15 style rifle](https://sketchfab.com/3d-models/50d33435445e439c95e3b36e9d4bd798) di SpatialNeglect
+- [AK-74M Assault Rifle](https://sketchfab.com/3d-models/9084c3bae8224d338103997bc3101480) di FJH
+- [Remington 870 Shotgun](https://sketchfab.com/3d-models/6db0ad4764d14eee8f063eea3600071b) di Andrei Milin
+- [Sniper](https://sketchfab.com/3d-models/cdefd833b4b5407ba32c53c9e7f50cae) di DJMaesen
+- [LMG](https://sketchfab.com/3d-models/8c24d7374ea64bdab1c30f49c69d5ed8) di DJMaesen
+
+**Ambiente**
+
+- [Freight shipping container - Rusted](https://sketchfab.com/3d-models/2b787d1a02174d0bbca9eac34eb3a486) di Sousinho
+- [Burned-out Cars](https://sketchfab.com/3d-models/701066df6b914fd08318524c7ccd96a7) di Renafox
+- [M725 Military Ambulance](https://sketchfab.com/3d-models/fbeafdb305114e4eb331d1b69d5fe094) di Renafox
+- [Ural 4320](https://sketchfab.com/3d-models/f953c51a5dbc4a15949f4dcc0905c4e8) di Brout
+- [Military Truck](https://sketchfab.com/3d-models/d3a85af5faef4fddb217b3fce073614c) di Raphael Escamilla
+- [Fences, Concretes, Metal, Desert, Old, Pack](https://sketchfab.com/3d-models/0cbf546419cf499cbabfee3af0916215) di YadroGames
+- [Railway tank](https://sketchfab.com/3d-models/c87b96181fd249ae8de1ac14575ec475) di Dmitriev Nikita
+- [Watch tower](https://sketchfab.com/3d-models/042f327a0f4c4fc9bf458903666bb257) di _SeF_
+- [Chemical tank](https://sketchfab.com/3d-models/63c001e74ff5402fbcf1338479c9c0c5) di Mkc
+- [LOW POLY - SOVIET  APARTMENT BUILDING 8K](https://sketchfab.com/3d-models/05229ac1d1f94e6c8cacaad91110c602) di Colin.Greenall
+- [Old Industrial Building](https://sketchfab.com/3d-models/0dafa7aaadfd4666bb4a32776c84b14e) di Hrvoje Wächter
+- [Cargo ship](https://sketchfab.com/3d-models/b7c97df584824ca682d26daabf401f87) di hungry_drifter
+- [Russian Transport Heli](https://sketchfab.com/3d-models/ab981d28f7124a489cd1b1992b2e467b) di SpatialNeglect
+
+I due operatori di SpatialNeglect usano a loro volta elementi di ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin e Mayess. Modifiche: scala, posa, riduzione dei poligoni e delle texture, unione dei materiali; tolti gli accessori non usati, il marchio dai container e le armi incluse nei personaggi.
 
 Se il gioco va a scatti, abbassare la qualità nelle impostazioni.

@@ -1,6 +1,6 @@
 // Generazione deterministica delle mappe: stessa geometria su server e client.
 import { rand } from './defs.js';
-import { PROPS } from './props.js';
+import { PROPS, HULLS } from './props.js';
 
 const RUST = '#b86244', TEAL = '#4a8a8c', OCHRE = '#c08a2d', GREY = '#8b8f8c', NAVY = '#56718e', CREAM = '#cfc3a5', OLIVE = '#66683f';
 const CONT = [RUST, TEAL, OCHRE, GREY, NAVY, RUST, CREAM];
@@ -137,16 +137,23 @@ class Builder {
   /** Container; open: 0 chiuso, 1 percorribile. ax=1 lungo z. */
   cont(x, z, len, ax, y = 0, col = this.pick(CONT), open = 0) {
     const W = 2.5, H = 2.6, w = ax ? W : len, d = ax ? len : W;
-    if (!open) { this.decor.push({ t: 'cont', x, y, z, len, ax, col }); return this.box(x, z, w, d, y, H, 'cont', col); }
+    if (!open) { this.decor.push({ t: 'cont', x, y, z, len, ax, col }); this.box(x, z, w, d, y, H, 'cont', col); this.boxes.at(-1).model = 1; return; }
     const t = .1;
     this.box(x, z, w, d, y, .08, 'wood', '#7d6a50'); this.box(x, z, w, d, y + H - t, t, 'cont', col);
     for (const s of [-1, 1]) ax ? this.box(x + s * (W - t) / 2, z, t, d, y + .08, H - t - .08, 'cont', col) : this.box(x, z + s * (W - t) / 2, w, t, y + .08, H - t - .08, 'cont', col);
   }
   car(x, z, ax, col = this.pick(['#7b2f22', '#3d5a66', '#8f8b80', '#4a4c3a', '#b98a35'])) {
-    const b = (w, d, y, h) => this.box(x, z, ax ? w : d, ax ? d : w, y, h, null);
-    b(1.75, 4.2, 0, .85); b(1.45, 2.2, .85, .5);
-    this.prop('car', x, z, { a: (ax ? 0 : Math.PI / 2) + (this.rf() < .5 ? Math.PI : 0), solid: false, col });
+    const n = ['car', 'burnA', 'car', 'burnB'][this.nc = (this.nc ?? -1) + 1 & 3]; this.vehicle(n, x, z, ax, this.rf() < .5, col);
   }
+  /** Mezzo con ingombro a gradini; ax=1 lungo z, back gira il muso. */
+  vehicle(n, x, z, ax, back = false, col) {
+    const s = back ? -1 : 1, w = PROPS[n][0] * .95; let y = 0;
+    for (const [a, b, h] of HULLS[n]) { const c = (a + b) / 2 * s, l = b - a; this.box(ax ? x : x + c, ax ? z + c : z, ax ? w : l, ax ? l : w, y, h - y, null); y = h; }
+    this.prop(n, x, z, { a: (ax ? 0 : Math.PI / 2) + (back ? Math.PI : 0), solid: false, col: n === 'car' ? col : undefined });
+  }
+  /** Muretto con pannelli o filo spinato, n moduli da 3 metri. */
+  panels(x, z, n, ax) { const o = [], L = n * 3; if (this.hits(x - (ax ? .5 : L / 2), x + (ax ? .5 : L / 2), z - (ax ? L / 2 : .5), z + (ax ? L / 2 : .5), 0, 2)) return; this.box(x, z, ax ? .5 : L, ax ? L : .5, 0, 2.3, null); for (let i = 0; i < n; i++) { const c = (i - (n - 1) / 2) * 3; this.prop(['fenceA', 'fenceB', 'fenceA', 'fenceC'][i & 3], ax ? x : x + c, ax ? z + c : z, { a: ax ? Math.PI / 2 : 0, solid: false }); } }
+  tower(x, z) { for (const a of [-1.6, 1.6]) for (const b of [-1.6, 1.6]) this.box(x + a, z + b, .4, .4, 0, 7, null); this.box(x, z, 3.6, 3.6, 7, .4, null); this.prop('tower', x, z, { solid: false, a: Math.floor(this.rf() * 4) * Math.PI / 2 }); }
   barrier(x, z, ax) { this.box(x, z, ax ? .5 : 2.4, ax ? 2.4 : .5, 0, 1, null); this.decor.push({ t: 'jersey', x, z, ax }); }
   sandbag(x, z, ax, L = 3) { this.box(x, z, ax ? .7 : L, ax ? L : .7, 0, 1.05, null); this.decor.push({ t: 'bags', x, z, ax, L }); }
   crates(x, z, n = 3) {
@@ -245,10 +252,16 @@ function portoCenere() {
   m.building(76, 60, 24, 20, { floors: 1, fh: 5.6, doors: 'nsw', mat: 'metal', col: '#a5684a', loot: ['forte', 'scorte'], split: false, roof: false });
   m.crates(72, 57); m.crates(80, 64, 2); m.crates(70, 65, 1);
   m.building(56, 92, 12, 10, { floors: 2, loot: ['medico', 'armi'], mat: 'brick', col: '#b36a4c' });
-  m.decor.push({ t: 'crane', x: -60, z: 113, col: OCHRE }, { t: 'crane', x: 22, z: 113, col: RUST }, { t: 'ship', x: -20, z: 146 });
+  m.decor.push({ t: 'crane', x: -60, z: 113, col: OCHRE }, { t: 'crane', x: 22, z: 113, col: RUST }, { t: 'ship', x: -20, z: 132.5 });
   for (const cx of [-60, 22]) for (const [a, b] of [[-6, -3], [6, -3], [-6, 3], [6, 3]]) m.box(cx + a, 113 + b, 1, 1, 0, 14, null);
   for (const [x, z] of [[92, 92], [98, 100], [84, 100]]) m.cont(x, z, 12, 1);
   m.bots.push([-60, 70, 22, 5], [34, 72, 14, 3], [76, 74, 14, 3]);
+
+  // binario merci fra strada e piazzale
+  m.decor.push({ t: 'rails', x: -37, z: 38.6, L: 122 });
+  m.vehicle('rail', -76, 38.6, 0); m.vehicle('rail', -63.2, 38.6, 0, true); m.vehicle('rail', -30, 38.6, 0);
+  m.vehicle('ural', 60, 42, 0); m.vehicle('ural', 14, 74, 1, true); m.vehicle('suv', 92, 78, 0);
+  m.prop('indu', 132, 62, { a: Math.PI, solid: false }); m.prop('indu', 132, 92, { a: Math.PI, solid: false }); m.tower(-113, 90); m.tower(113, 78);
 
   // --- PAESE (nord-ovest)
   m.pois.push(['Paese', -72, -72]);
@@ -261,6 +274,11 @@ function portoCenere() {
   m.building(-68, -84, 9, 9, { floors: 4, mat: 'brick', col: '#b98a63', loot: ['', '', 'scorte', 'armi'], doors: 'ns' });
   m.car(-70, -58, 0); m.car(-90, -56.5, 0); m.car(-22, -84, 1); m.sandbag(-46, -56, 1); m.crates(-90, -86, 2);
   m.bots.push([-72, -60, 24, 5], [-90, -88, 16, 3]); m.snipers.push([-68, 12.8, -84]);
+
+  m.vehicle('ambu', -68, -56.5, 0, true); m.vehicle('ural', -112, -58, 1);
+  // casermoni: uno in citta', gli altri oltre i muri
+  m.box(8, -72, 24.2, 9.6, 0, 15.6, null); m.prop('sov', 8, -72, { a: Math.PI / 2, solid: false });
+  for (const [x, z, a] of [[-133, -98, 0], [-134, -66, 0], [-133, -34, 0], [-136, 2, 0], [-92, -134, 1], [-60, -135, 1], [-28, -134, 1], [30, -135, 1], [62, -134, 1], [134, -30, 0]]) m.prop('sov', x, z, { a: a * Math.PI / 2, solid: false });
 
   // --- PALAZZO DOGANE e distributore (centro)
   m.pois.push(['Dogane', 8, -8]);
@@ -283,7 +301,7 @@ function portoCenere() {
   m.building(102, -66, 14, 11, { floors: 1, mat: 'concrete', col: OLIVE, loot: ['forte', 'armi'] });
   m.building(56, -62, 8.5, 9, { floors: 3, mat: 'concrete', col: '#7f8060', loot: ['scorte', '', 'armi'], doors: 'ns' });
   m.decor.push({ t: 'mast', x: 76, z: -84 }); m.box(76, -84, 2, 2, 0, 3, 'concrete', '#a5a193');
-  m.sandbag(66, -55, 0, 4); m.sandbag(51, -84, 1, 4); m.sandbag(80, -74, 0); m.sandbag(88, -80, 1); m.crates(72, -70); m.crates(84, -64, 2); m.car(62, -80, 1, OLIVE); m.car(90, -74, 0, OLIVE);
+  m.sandbag(66, -55, 0, 4); m.sandbag(51, -84, 1, 4); m.sandbag(80, -74, 0); m.sandbag(88, -80, 1); m.crates(72, -70); m.crates(84, -64, 2); m.vehicle('suv', 62, -80, 1); m.vehicle('suv', 90, -73, 0, true); m.vehicle('ural', 108, -84, 1); m.vehicle('ambu', 76, -106, 0); m.tower(51, -109); m.tower(111, -55);
   m.bots.push([80, -78, 20, 6], [66, -70, 12, 2]); m.boss = [86, -84]; m.snipers.push([56, 9.6, -62]);
 
   // --- RAFFINERIA (est)
@@ -292,6 +310,7 @@ function portoCenere() {
   m.tank(72, -16, 6, 8); m.tank(90, -18, 6, 8, '#b9765a'); m.tank(106, -14, 5, 7); m.tank(74, 8, 5, 6.5); m.tank(104, 6, 6, 8, '#9fa79d');
   m.building(89, 4, 10, 9, { floors: 2, mat: 'metal', col: '#8f9a8e', loot: ['armi', 'forte'] });
   m.box(81, -16, 6, .8, 3, .8, 'metal', RUST); m.box(98, -16, 5, .8, 3, .8, 'metal', RUST); m.box(89, -7, .8, 12, 3.4, .8, 'metal', RUST);
+  for (const [x, z, a] of [[60, -14, 0], [97, 16.5, 1]]) { m.box(x, z, a ? 7 : 3, a ? 3 : 7, 0, 5, null); m.prop('chem', x, z, { a: a * Math.PI / 2, solid: false }); }
   m.crates(64, -4); m.crates(98, -4, 2); m.barrier(80, -4, 0); m.crate(112, -4, 'scorte'); m.crate(64, 14, 'medico');
   m.bots.push([84, -5, 18, 5]);
 
@@ -329,6 +348,7 @@ function portoCenere() {
   m.keep.push(...keep.map(([x, z, q]) => [x - q, x + q, z - q, z + q, 0, 4])); m.finish();
   // recinzioni, linee elettriche e cataste
   for (const [x, z, n, ax] of [[60, -26, 5, 0], [100, -31, 6, 0], [-84, 17, 5, 0], [-60, 17, 4, 0], [48, 78, 5, 1], [96, 78, 5, 0], [-112, 62, 6, 1], [26, 45, 4, 0]]) if (m.clear(x - (ax ? 0 : n * .8), z - (ax ? n * .8 : 0), .5) && m.clear(x, z, 1) && m.clear(x + (ax ? 0 : n * .8), z + (ax ? n * .8 : 0), .5)) m.fence(x, z, n, ax);
+  for (const [x, z, n, ax] of [[-32, -20, 4, 0], [-108, -26, 5, 0], [-28, -100, 5, 1], [54, -30, 4, 0], [-30, 20, 5, 0], [70, 20, 6, 0], [30, 14, 4, 1], [-104, 18, 4, 0], [100, 52, 5, 0], [-26, -62, 3, 1], [44, 62, 5, 1]]) m.panels(x, z, n, ax);
   for (const line of [Array.from({ length: 8 }, (_, i) => [-108 + i * 31, 33.4]), Array.from({ length: 6 }, (_, i) => [-16.8, -112 + i * 27]), Array.from({ length: 5 }, (_, i) => [43.2, -52 + i * 19])]) {
     const pts = line.filter(([x, z]) => m.clear(x, z, .5) && !onRoad(x, z)); for (const [x, z] of pts) m.box(x, z, .3, .3, 0, 8, null); m.decor.push({ t: 'line', pts });
   }

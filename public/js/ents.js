@@ -8,58 +8,49 @@ export const FFA_COL = ['#2f8f8a', '#c4512f', '#d0a02e', '#6d5a94', '#5f7d3a', '
 export const teamCol = (mode, team) => team === 99 ? '#5d5a48' : mode === 'ffa' ? FFA_COL[team % 6] : ['#2f8f8a', '#c4512f'][team];
 
 // ---------------------------------------------------------------- personaggi
-const ZONES = ['uni', 'boot', 'skin', 'glove', 'vest', 'gear', 'helmet', 'pack', 'glass', 'band'], bodies = {}, rigs = {};
-const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
-/** Mimetico in scala di grigi, tinto poi per squadra dal colore dei vertici. */
-let camo; const camoTex = () => camo ??= (() => {
-  const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d'), d = g.createImageData(s, s), h = (x, y, k) => { const v = Math.sin(((x % k + k) % k) * 127.1 + ((y % k + k) % k) * 311.7 + k * 7) * 43758.5; return v - Math.floor(v); };
-  const n = (x, y, k) => { x = x / s * k; y = y / s * k; const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (h(i, j, k) * (1 - a) + h(i + 1, j, k) * a) * (1 - b) + (h(i, j + 1, k) * (1 - a) + h(i + 1, j + 1, k) * a) * b; };
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = n(x, y, 7) * .6 + n(x, y, 19) * .4, b = n(x + 90, y + 40, 9) * .6 + n(x, y, 23) * .4, w = ((x >> 1) + (y >> 1)) % 2 * 10; let v = a > .56 ? 132 : b > .55 ? 215 : b < .4 ? 158 : 184; v += w - 5 + (h(x, y, 256) - .5) * 16; const k = (y * s + x) * 4; d.data[k] = v * 1.02; d.data[k + 1] = v; d.data[k + 2] = v * .92; d.data[k + 3] = 255; }
-  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-})();
-let bmats; const bodyMats = () => bmats ??= [weather(new THREE.MeshStandardMaterial({ map: camoTex(), vertexColors: true, roughness: .92 }), 'prop'), weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 }), 'prop')];
-function palette(col, type) {
-  const t = type === undefined || type < 0 ? null : type, uni = t === null ? mix('#8d8668', col, .28) : t === 1 ? new THREE.Color('#5d5f58') : t === 2 ? new THREE.Color('#4a4640') : new THREE.Color('#a39671'), vest = t === null ? mix('#5a5846', col, .4) : t === 1 ? '#33362f' : t === 2 ? '#1f1f1f' : '#6a5f43';
-  return { uni, boot: '#2b231b', skin: '#a87857', glove: '#26241f', vest, gear: t === null ? '#36362d' : '#2a2925', helmet: t === null ? mix('#4e5142', col, .45) : t === 1 ? '#2f332c' : t === 2 ? '#6d1c15' : '#6f6747', pack: t === null ? mix('#5a5846', col, .3) : '#4b4434', glass: '#0c0e10', band: t === null ? col : t === 2 ? '#8a1f16' : uni };
+// Ogni ruolo ha il suo modello; le due squadre si distinguono dalla divisa e dalla fascia al braccio.
+const BOT_MODEL = ['army', 'cro', 'cult', 'army'], tints = {}, LOD_AT = [0, 13, 42];
+const modelOf = (col, type) => type >= 0 ? BOT_MODEL[type] : FFA_COL.indexOf(col) % 2 ? 'fsb' : 'swat';
+function charMat(n, col, type) {
+  const i = FFA_COL.indexOf(col), t = type === 3 ? '#b9c49a' : !(type >= 0) && i > 1 ? '#' + new THREE.Color('#fff').lerp(new THREE.Color(col), .55).getHexString() : null, m = AS.chars[n].mat;
+  if (!t) return m; return tints[n + t] ??= weather(Object.assign(m.clone(), { color: new THREE.Color(t) }), 'prop');
 }
-function bodyGeo(col, type) {
-  return bodies[col + type] ??= (() => {
-    const S = AS.soldier, g = new THREE.BufferGeometry(), pal = palette(col, type), zc = ZONES.map(z => new THREE.Color(pal[z])), c = new Float32Array(S.n * 3);
-    for (let i = 0; i < S.n; i++) { const q = zc[S.z[i]], cloth = [0, 4, 6, 7, 9].includes(S.z[i]) ? 1.75 : 1, a = Math.pow(S.ao[i], 1.4) * cloth; c[i * 3] = q.r * a; c[i * 3 + 1] = q.g * a; c[i * 3 + 2] = q.b * a; }
-    const at = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(a, k)); at('position', S.p, 3); at('normal', S.nor, 3); at('uv', S.uv, 2); at('color', c, 3); at('skinIndex', S.j, 4); at('skinWeight', S.w, 4);
-    g.setIndex(new THREE.BufferAttribute(S.idx, 1)); g.addGroup(0, S.split, 0); g.addGroup(S.split, S.i - S.split, 1); return g;
-  })();
-}
-/** Punto medio del guanto di una mano: serve a mettere l'arma nel palmo. */
-function palm(side) { return rigs[side] ??= (() => { const S = AS.soldier, b = S.bones.indexOf('hand' + side), v = new THREE.Vector3(); let n = 0; for (let i = 0; i < S.n; i++) if (S.z[i] === 3 && S.j[i * 4] === b) { v.x += S.p[i * 3]; v.y += S.p[i * 3 + 1]; v.z += S.p[i * 3 + 2]; n++; } return v.divideScalar(n); })(); }
 
 /** Modello dell'arma: canna verso -z, impugnatura nell'origine. */
 export function gunModel(id, shadow) {
-  const d = GUNS[id], o = new THREE.Group(), i = new THREE.Group(); i.position.set(...d.pos); if (d.rot) i.rotation.y = d.rot; o.add(i);
+  const d = GUNS[id], o = new THREE.Group(), i = new THREE.Group(); o.add(i);
   for (const p of AS.guns[d.mesh]) { const m = new THREE.Mesh(p.geo, p.mat); m.applyMatrix4(p.mx); m.castShadow = !!shadow; i.add(m); } return o;
 }
-/** Avambracci e mani in prima persona, ricavati dallo stesso soldato. */
+/** Avambracci e mani in prima persona, ricavati dallo stesso operatore. */
 const armG = {};
 export function armsModel(col) {
-  const S = AS.soldier, o = new THREE.Group(), body = bodyGeo(col, -1), src = body.attributes.color.array;
+  const n = modelOf(col, -1), S = AS.chars[n], o = new THREE.Group(), mat = charMat(n, col, -1).clone(); mat.side = THREE.DoubleSide; mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'arms';
   for (const side of ['R', 'L']) {
-    const g = armG[side + col] ??= (() => {
-      const keep = ['fore', 'hand'].map(k => S.bones.indexOf(k + side)), ok = i => keep.includes(S.j[i * 4]), c = palm(side), mp = new Map(), P = [], N = [], U = [], C = [], I = [], cnt = [0, 0];
-      for (const [grp, a, b] of [[0, 0, S.split], [1, S.split, S.i]]) for (let t = a; t < b; t += 3) { const tri = [S.idx[t], S.idx[t + 1], S.idx[t + 2]]; if (!tri.every(ok)) continue; cnt[grp] += 3; for (const v of tri) { if (!mp.has(v)) { mp.set(v, P.length / 3); P.push(S.p[v * 3] - c.x, S.p[v * 3 + 1] - c.y, S.p[v * 3 + 2] - c.z); N.push(...S.nor.subarray(v * 3, v * 3 + 3)); U.push(...S.uv.subarray(v * 2, v * 2 + 2)); C.push(...src.subarray(v * 3, v * 3 + 3)); } I.push(mp.get(v)); } }
-      const q = new THREE.BufferGeometry(); for (const [k, a, d] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) q.setAttribute(k, new THREE.Float32BufferAttribute(a, d)); q.setIndex(I); q.addGroup(0, cnt[0], 0); q.addGroup(cnt[0], cnt[1], 1); return q;
+    const g = armG[side + n] ??= (() => {
+      const own = ['fore', 'hand'].map(k => S.bones.indexOf(k + side)), hand = own[1], A = S.arms, J = A.attributes.skinIndex, W = A.attributes.skinWeight, P = A.attributes.position, main = i => { let b = 0; for (let k = 1; k < 4; k++) if (W.getComponent(i, k) > W.getComponent(i, b)) b = k; return J.getComponent(i, b); };
+      const I = A.index.array, keep = []; for (let t = 0; t < I.length; t += 3) if ([0, 1, 2].filter(k => own.includes(main(I[t + k]))).length > 1) keep.push(I[t], I[t + 1], I[t + 2]);
+      const c = new THREE.Vector3(); let m = 0; for (const i of new Set(keep)) if (main(i) === hand) { c.x += P.getX(i); c.y += P.getY(i); c.z += P.getZ(i); m++; } c.divideScalar(m); if (side === 'R') c.set(...S.grip);
+      const el = new THREE.Vector3(...S.pos[own[0]]), wr = new THREE.Vector3(...S.pos[hand]), ax = el.sub(wr), L2 = ax.lengthSq(), v3 = new THREE.Vector3(); // l'avambraccio si allunga oltre il gomito, fuori dallo schermo
+      const q = new THREE.BufferGeometry(), mp = new Map(), V = { position: [], normal: [], uv: [] }, ix = keep.map(v => { let k = mp.get(v); if (k === undefined) { mp.set(v, k = mp.size); v3.fromBufferAttribute(P, v); const t = v3.clone().sub(wr).dot(ax) / L2; if (t > .1) v3.addScaledVector(ax, (t - .1) * .9); V.position.push(...v3.sub(c).toArray()); const N = A.attributes.normal, U = A.attributes.uv; V.normal.push(N.getX(v), N.getY(v), N.getZ(v)); V.uv.push(U.getX(v), U.getY(v)); } return k; });
+      for (const k in V) q.setAttribute(k, new THREE.Float32BufferAttribute(V[k], k === 'uv' ? 2 : 3)); q.setIndex(ix); return q;
     })();
-    const m = new THREE.Mesh(g, bodyMats().map(q => { const k = q.clone(); k.side = THREE.DoubleSide; return k; })); o[side] = m; o.add(m);
+    const m = new THREE.Mesh(g, mat); side === 'R' ? m.rotation.set(.38, 0, 0) : m.rotation.set(.42, .38, 0, 'YXZ'); o[side] = m; o.add(m);
   }
   return o;
 }
 
-let inverses = null;
+const bandG = new THREE.CylinderGeometry(.078, .07, .06, 14, 1, true), bandM = {};
 export class Char {
   constructor(col, type) {
-    const S = AS.soldier; this.b = {}; const bones = S.bones.map((n, i) => { const b = this.b[n] = new THREE.Bone(), p = S.pos[i], q = S.par[i] < 0 ? [0, 0, 0] : S.pos[S.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return b; });
-    this.root = new THREE.Group(); S.par.forEach((p, i) => (p < 0 ? this.root : bones[p]).add(bones[i])); this.hy = S.pos[0][1]; this.root.updateMatrixWorld(true); inverses ??= bones.map(b => b.matrixWorld.clone().invert());
-    const m = this.mesh = new THREE.SkinnedMesh(bodyGeo(col, type), bodyMats()); m.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.7); this.root.add(m);
-    if (type === 2) this.root.scale.setScalar(1.08); const pr = palm('R'), hb = S.pos[S.bones.indexOf('handR')]; this.hold = new THREE.Group(); this.hold.position.set(pr.x - hb[0], pr.y - hb[1] + .03, pr.z - hb[2] - .01); this.b.handR.add(this.hold);
+    const n = modelOf(col, type), S = AS.chars[n], mat = charMat(n, col, type); this.b = {}; const bones = S.bones.map((k, i) => { const b = this.b[k] = new THREE.Bone(), p = S.pos[i], q = S.par[i] < 0 ? [0, 0, 0] : S.pos[S.par[i]]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return b; });
+    this.root = new THREE.Group(); S.par.forEach((p, i) => (p < 0 ? this.root : bones[p]).add(bones[i])); this.hy = S.pos[0][1]; this.root.updateMatrixWorld(true); S.inv ??= bones.map(b => b.matrixWorld.clone().invert());
+    const sk = new THREE.Skeleton(bones, S.inv), lod = new THREE.LOD(); this.root.add(lod);
+    S.lods.forEach((g, i) => { const m = new THREE.SkinnedMesh(g, mat); m.bind(sk, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.7); lod.addLevel(m, LOD_AT[i], .08); });
+    if (!(type >= 0)) { // fascia di squadra sull'avambraccio sinistro
+      const a = S.pos[S.bones.indexOf('armL')], e = S.pos[S.bones.indexOf('foreL')], d = new THREE.Vector3(e[0] - a[0], e[1] - a[1], e[2] - a[2]), b = new THREE.Mesh(bandG, bandM[col] ??= new THREE.MeshStandardMaterial({ color: col, roughness: .8, side: THREE.DoubleSide, emissive: col, emissiveIntensity: .25 }));
+      b.position.copy(d).multiplyScalar(.5); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize()); this.b.armL.add(b);
+    }
+    if (type === 2) this.root.scale.setScalar(1.08); const hb = S.pos[S.bones.indexOf('handR')]; this.hold = new THREE.Group(); this.hold.position.set(S.grip[0] - hb[0], S.grip[1] - hb[1], S.grip[2] - hb[2]); this.b.handR.add(this.hold);
     this.gun = null; this.gid = -1; this.phase = Math.random() * 6; this.v = 0; this.cr = 0; this.dn = 0; this.kick = 0; this.last = null; this.air = 0; this.run = 0; this.busy = 0; this.side = 0; this.fwd = 1; this.dir = Math.random() < .5 ? 1 : -1;
   }
   setGun(id) { if (id === this.gid) return; this.gid = id; if (this.gun) this.hold.remove(this.gun); this.hold.add(this.gun = gunModel(id, true)); }
@@ -133,15 +124,9 @@ export function boxMesh(b) {
   o.position.set(b.x, b.y, b.z); return o;
 }
 
-export function heliMesh() {
-  const o = new THREE.Group(), c = '#4c5341', e = '#23261f', s = new Soup(), ball = new THREE.SphereGeometry(1, 28, 18), tail = new THREE.CylinderGeometry(.22, .62, 5.4, 16);
-  s.add(ball, 0, 1.55, -.3, 1.12, 1.02, 2.9, c).add(ball, 0, 1.42, -1.95, .98, .82, 1.5, c).add(ball, 0, 1.68, -2.1, .93, .72, 1.36, '#10171a').add(ball, 0, 2.42, .5, .66, .5, 1.9, '#424838').add(tail, 0, 1.92, 4.5, 1, 1, 1, c, Math.PI / 2);
-  s.B(0, 2.65, 6.95, .12, 1.7, .8, c, -.35).B(0, 2.0, 6.5, 2.2, .07, .55, c).C(0, 2.95, .3, .08, .6, '#222').C(0, 3.12, .3, .22, .16, '#2b2b2b');
-  for (const x of [-1, 1]) { s.B(x * 1.05, 1.5, .1, .16, 1.25, 1.75, '#14171a').B(x * 1.1, 1.5, -.8, .08, 1.3, .06, e).B(x * 1.1, 1.5, 1, .08, 1.3, .06, e).B(x * 1.1, 2.14, .1, .06, .06, 1.9, e).C(x * 1.05, .1, 0, .055, 4.2, '#2b2b2b', Math.PI / 2).C(x * .95, .48, -1.1, .045, .85, '#2b2b2b', 0, 0, x * .3).C(x * .95, .48, 1.1, .045, .85, '#2b2b2b', 0, 0, x * .3).C(x * .5, 2.35, 2.1, .16, .7, '#1d1d1b', Math.PI / 2 - .3); for (let i = 0; i < 5; i++) s.B(x * .92, 2.02, -1.2 + i * .1, .1, .03, .03, e); }
-  s.B(0, 1.75, -3.35, .05, 1.1, .1, e, .5).B(0, .72, -2.6, .16, .16, .3, '#1b1b1b');
-  const m = new THREE.Mesh(s.geo(), vmat); m.castShadow = m.receiveShadow = true; o.add(m);
-  const blade = '#1f1f1f'; o.rotor = new THREE.Mesh(new Soup().B(2.9, 0, 0, 5.2, .035, .32, blade, .06).B(-2.9, 0, 0, 5.2, .035, .32, blade, -.06).B(0, 0, 2.9, .32, .035, 5.2, blade, 0, 0, .06).B(0, 0, -2.9, .32, .035, 5.2, blade, 0, 0, -.06).geo(), vmat); o.rotor.position.set(0, 3.24, .3); o.rotor.castShadow = true; o.add(o.rotor);
-  o.tail = new THREE.Mesh(new Soup().B(0, 0, 0, .04, 1.7, .13, blade).B(0, 0, 0, .04, .13, 1.7, blade).geo(), vmat); o.tail.position.set(.14, 3.1, 7.15); o.add(o.tail); return o;
+export function heliMesh() { // il modello guarda verso +z, in gioco il muso va verso -z
+  const o = new THREE.Group(), b = part('props', 'heli'); b.rotation.y = Math.PI; o.add(b);
+  o.rotor = part('props', 'heliR'); o.rotor.position.set(-.03, 4.12, .11); o.tail = part('props', 'heliT'); o.tail.position.set(.3, 3.09, 10.28); o.add(o.rotor, o.tail); return o;
 }
 
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (const [r, a, b] of [[31, 'rgba(120,112,100,.55)', 'rgba(120,112,100,0)'], [13, 'rgba(8,7,6,1)', 'rgba(20,18,16,0)']]) { const d = g.createRadialGradient(32, 32, r * .35, 32, 32, r); d.addColorStop(0, a); d.addColorStop(1, b); g.fillStyle = d; g.fillRect(0, 0, 64, 64); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }

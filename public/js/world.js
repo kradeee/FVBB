@@ -79,8 +79,13 @@ class Inst {
     const C = size > 3 ? 80 : 40, k = `${key}|${Math.floor(x / C)}|${Math.floor(z / C)}`; let e = this.m.get(k);
     if (!e) this.m.set(k, e = { parts, l: [], size, cx: (Math.floor(x / C) + .5) * C, cz: (Math.floor(z / C) + .5) * C, C }); e.l.push([mx, col]);
   }
+  /** Parti di un modello; la versione leggera (nome@1) subentra da lontano. */
+  parts(n) {
+    const a = AS.props[n], b = AS.props[n + '@1']; if (!a || !b) return a; if (a.lod) return a.lod;
+    const d = PROPS[n], sz = Math.max(...d), D = sz > 20 ? 110 : 26 + sz * 3, C = sz > 3 ? 48 : 24; return a.lod = [...a.map(p => ({ ...p, far: D })), ...b.map(p => ({ ...p, near: D + C, far: sz > 5 ? 500 : 16 + sz * 45 }))];
+  }
   prop(n, x, y, z, a = 0, s = 1, col, tilt) {
-    const p = AS.props[n]; if (!p) return; const d = PROPS[n] ?? [1, 1, 1], q = new Q().setFromAxisAngle(UP, a); if (tilt) q.multiply(new Q().setFromEuler(new THREE.Euler(tilt[0], 0, tilt[1])));
+    const p = this.parts(n); if (!p) return; const d = PROPS[n] ?? [1, 1, 1], q = new Q().setFromAxisAngle(UP, a); if (tilt) q.multiply(new Q().setFromEuler(new THREE.Euler(tilt[0], 0, tilt[1])));
     const sc = Array.isArray(s) ? new V3(...s) : new V3(s, s, s); this.add(n, p, new M4().compose(new V3(x, y, z), q, sc), Math.max(...d) * Math.max(sc.x, sc.y, sc.z), x, z, col);
   }
   build() {
@@ -143,7 +148,7 @@ export function buildWorld(map, renderer) {
   const get = (k, x, z) => { const key = `${k}|${Math.floor(x / CH)}|${Math.floor(z / CH)}`; let q = groups.get(key); if (!q) groups.set(key, q = new Quads(k)); return q; };
   const put = (k, x0, x1, y0, y1, z0, z1, col) => get(k, (x0 + x1) / 2, (z0 + z1) / 2).box({ x0, x1, y0, y1, z0, z1, col });
   for (const b of map.boxes) {
-    if (!b.mat) continue; const k = ALIAS[b.mat] ?? b.mat;
+    if (!b.mat || b.model) continue; const k = ALIAS[b.mat] ?? b.mat;
     if (b.mat === 'crate') { woodCrate(put, b); continue; }
     if (b.mat === 'cloth') { scene.add(awning(b)); continue; }
     put(b.mat === 'concrete' && b.y1 - b.y0 < .25 && b.x1 - b.x0 > 2 ? 'slab' : k, b.x0, b.x1, b.y0, b.y1, b.z0, b.z1, b.col);
@@ -219,7 +224,12 @@ function decorate(scene, map, dmz, inst, com, put) {
       for (const k of [-1, 1]) B(k * (w / 2 - .035), h / 2, .02, .07, h, th * .55, d.t === 'door' ? '#5a4a38' : fc); B(0, h - .035, .02, w, .07, th * .55, d.t === 'door' ? '#5a4a38' : fc);
       if (d.t === 'win') { B(0, -.03, o * .6, w + .2, .07, th + .1, '#a29c8e'); B(0, .03, .02, w, .06, .08, fc); B(0, h / 2, .02, .045, h, .05, fc); }
       if (d.sh) for (const k of [-1, 1]) { const c = k * (w * .75 + .03), sw = w / 2; for (const e of [-1, 1]) B(c + e * (sw / 2 - .035), h / 2, o + .035, .07, h, .05, d.col); for (const e of [.04, h / 2, h - .04]) B(c, e, o + .035, sw, .08, .05, d.col); for (let e = .13; e < h - .08; e += .15) B(c, e, o + .025, sw - .12, .1, .02, shade(d.col, .8)); }
-    } else if (d.t === 'cont') contTrim(s, d, shade);
+    } else if (d.t === 'cont') {
+      const n = d.len / 6, c = new THREE.Color(d.col).lerp(new THREE.Color('#fff'), .06).multiplyScalar(2.7);
+      for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 6; inst.prop('cont', d.ax ? x : x + o, d.y, d.ax ? z + o : z, (d.ax ? 0 : H) + (i ? 0 : Math.PI), 1, c); }
+    } else if (d.t === 'rails') {
+      for (const k of [-.76, .76]) s.B(x, .09, z + k, d.L, .14, .07, '#6b5a4c'); for (let i = -d.L / 2; i <= d.L / 2; i += .7) s.B(x + i, .02, z, .24, .06, 2.4, '#4d4236');
+    }
     else if (d.t === 'aerial') { s.C(x, d.y + 1.4, z, .02, 2.8, '#77756f').B(x, d.y + 2.7, z, 1.3, .02, .02, '#8a8881'); for (let i = -3; i <= 3; i++) s.B(x + i * .19, d.y + 2.7, z, .015, .015, .55 - Math.abs(i) * .05, '#8a8881'); }
     else if (d.t === 'line') {
       d.pts.forEach(([a, b], i) => {
@@ -241,13 +251,7 @@ function decorate(scene, map, dmz, inst, com, put) {
       for (const a of [-1, 1]) { s.B(x + a, 20.9, z + 2, .22, .22, 46, d.col).B(x + a, 19.3, z + 2, .22, .22, 46, d.col); for (let i = -20; i < 25; i += 2.2) s.B(x + a, 20.1, z + i, .1, 2.6, .1, d.col, i % 4.4 ? .9 : -.9).B(x, 19.3, z + i, 2, .1, .1, d.col); }
       s.B(x, 26, z - 2, .7, 12, .7, d.col).B(x, 27, z + 11, .18, .18, 28, '#333', .42).B(x, 27, z - 11, .18, .18, 20, '#333', -.5).B(x + 2.4, 18.2, z + 8, 2.2, 2, 2.6, '#c9c1ae').B(x + 2.4, 18.4, z + 9.32, 1.9, 1.2, .04, '#1c2529'); for (const a of [-1, 1]) s.B(x + a, 14, z + 16, .04, 11, .04, '#222'); s.B(x, 8.6, z + 16, 6, .5, 2.4, '#b98a2c');
       for (let i = 0; i < 50; i++) s.B(x - 6.6, .5 + i * .36, z + 3, .5, .03, .03, '#444');
-    } else if (d.t === 'ship') {
-      const sh = new THREE.Shape(); sh.moveTo(-55, -10); sh.lineTo(38, -10); sh.quadraticCurveTo(52, -7, 60, 0); sh.quadraticCurveTo(52, 7, 38, 10); sh.lineTo(-55, 10); sh.closePath();
-      const hull = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 10 }); hull.rotateX(-H); s.add(hull, x, -3, z, 1, 5, 1, '#5b241b').add(hull, x, 2, z, 1.004, 4.6, 1.01, '#2c3236').add(hull, x, 6.6, z, 1.006, .5, 1.014, '#b9b1a0');
-      s.B(x - 42, 13, z, 12, 13, 17, '#c9c1ae').B(x - 44, 22, z, 5, 6, 5, '#8f3a22').B(x - 41, 21.5, z, 13, .3, 19, '#a8a192'); for (let y = 9.5; y < 19; y += 2.6) for (let i = -7; i <= 7; i += 1.75) s.B(x - 35.95, y, z + i, .1, 1, .9, '#1c2529').B(x - 48.05, y, z + i, .1, 1, .9, '#1c2529');
-      for (let i = -50; i < 40; i += 2.5) for (const k of [-9.8, 9.8]) s.B(x + i, 7.7, z + k, .05, 1.1, .05, '#b9b1a0'); for (const k of [-9.8, 9.8]) s.B(x - 5, 8.2, z + k, 90, .05, .05, '#b9b1a0');
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) if (r() < .82) { const a = x - 28 + i * 12.6, b = z - 6 + j * 6, c = 7.2 + k * 2.62; put('cont', a - 6, a + 6, c, c + 2.6, b - 1.25, b + 1.25, ['#b86244', '#4a8a8c', '#c08a2d', '#56718e', '#cfc3a5'][r() * 5 | 0]); }
-    }
+    } else if (d.t === 'ship') inst.prop('ship', x, -4.2, z);
   }
   // colline all'orizzonte
   const R0 = dmz ? 175 : 110, seg = 160, rows = 14, hp = [], hn = new Q(), hi = [], hc = [], hu = [], nz = (() => { const q = rand(5), w = Array.from({ length: 16 }, (_, i) => [Math.round(1 + i * 1.6 + q() * 2), q() * 6.3, 1 / (1 + i * .55), q() * .02]); return (a, d) => w.reduce((s, [f, p, k, g]) => s + Math.sin(a * f + p + d * g * f) * k, 0); })();
@@ -265,9 +269,3 @@ function decorate(scene, map, dmz, inst, com, put) {
   return wn;
 }
 function wire(s, a, b) { const n = 8, L = Math.hypot(b[0] - a[0], b[2] - a[2]), P = i => { const t = i / n; return [a[0] + (b[0] - a[0]) * t, a[1] - Math.sin(Math.PI * t) * L * .035, a[2] + (b[2] - a[2]) * t]; }; for (let i = 0; i < n; i++) { const p = P(i), q = P(i + 1), dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], l = Math.hypot(dx, dy, dz); Math.abs(dx) > Math.abs(dz) ? s.B((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, p[2], l, .025, .025, '#1b1b1b', 0, 0, Math.atan2(dy, dx)) : s.B(p[0], (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, .025, .025, l, '#1b1b1b', -Math.atan2(dy, dz)); } }
-function contTrim(s, d, shade) {
-  const { x, y, z, len, ax, col } = d, c = shade(col, .62), W = 1.25, L = len / 2, B = (a, b, e, w, h, l, k) => ax ? s.B(x + b, y + a, z + e, w, h, l, k) : s.B(x + e, y + a, z + b, l, h, w, k);
-  for (const b of [-1, 1]) { for (const e of [-1, 1]) B(1.3, b * (W - .05), e * (L - .06), .16, 2.62, .18, c); for (const a of [.08, 2.54]) B(a, b * (W - .01), 0, .07, .15, len, c); }
-  for (const e of [-1, 1]) for (const a of [.08, 2.54]) B(a, 0, e * (L - .005), 2.4, .15, .06, c);
-  for (const b of [-.85, -.35, .35, .85]) { B(1.3, b, L + .035, .035, 2.4, .035, '#8d8b84'); B(1.05, b + .1, L + .05, .24, .035, .03, '#8d8b84'); } B(1.3, 0, L + .012, .03, 2.4, .03, '#1d1c1a'); B(2.05, .6, L + .01, .5, .3, .012, '#c9c4b6');
-}

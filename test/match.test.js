@@ -66,7 +66,7 @@ test('bottino: cassa, oggetto nello zaino, zaino pieno, distributore', () => {
   let q = 0; const press = n => { for (let i = 0; i <= n; i++) { a.credit = 10; m.commands(a, [[++q, i < n ? BTN.USE : 0, a.yaw, 0, -1, 0]]); } };
   const b = m.boxes.find(x => x.t === 'forte'), [x, z] = m.nav.pos(m.nav.snap(b.x, b.z)); Object.assign(a.s, { x, z, y: .06 });
   press(300); assert.ok(b.open); assert.ok(m.items.size >= 3);
-  m.items.clear(); a.s.bag = [0, 1, 2, 3, 4, 5, 6, 0]; m.drop('val', a.s.x, a.s.y, a.s.z, 7); press(2);
+  m.items.clear(); a.s.bag = [0, 1, 2, 3, 4, 5, 6, 0]; m.drop('val', a.s.x, a.s.y, a.s.z, 7); for (const it of m.items.values()) Object.assign(it, { x: a.s.x, z: a.s.z }); press(2); // drop sparge a caso: qui serve a portata di mano
   assert.equal(a.s.bag.length, 8); assert.ok(a.s.bag.includes(7)); assert.equal(m.items.size, 1, 'il pezzo peggiore torna a terra');
   const [sx, sz] = m.map.shops[0]; Object.assign(a.s, { x: sx + 1.5, z: sz, cash: 5000, pl: 0 }); m.buy(a, 0); assert.equal(a.s.pl, 2); assert.equal(a.s.cash, 3500);
   Object.assign(a.s, { x: 0, z: 0 }); m.buy(a, 0); assert.equal(a.s.cash, 3500, 'lontano dal distributore non si compra');

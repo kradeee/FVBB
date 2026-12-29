@@ -152,7 +152,7 @@ const vguns = [];
 function setVm(id) {
   const col = teamCol(G.mode, G.team); if (col !== armCol) { armCol = col; if (arms) vm.remove(arms); arms = armsModel(col); vm.add(arms); vgid = -1; }
   if (id === vgid) return; vgid = id; if (vgun) vm.remove(vgun); vgun = vguns[id] ??= gunModel(id); vm.add(vgun);
-  const f = GUNS[id].fore; arms.R.position.set(0, -.032, .012); arms.L.position.set(f[0], f[1] - .035, f[2]); // il palmo sinistro va sull'astina
+  const f = GUNS[id].fore; arms.R.position.set(0, 0, 0); arms.L.position.set(f[0], f[1] - .02, f[2]); // il palmo sinistro va sull'astina
 }
 
 function startGame(m) {
@@ -302,7 +302,7 @@ function frame(dt, now) {
     const id = p.w[p.slot][0], g = GUNS[id], A1 = G.ads, i = 1 - A1; setVm(id); G.kick *= Math.exp(-13 * dt); G.toss = (G.toss || 0) * Math.exp(-6 * dt); G.swx *= Math.exp(-12 * dt); G.swy *= Math.exp(-12 * dt);
     G.vsp = (G.vsp || 0) + ((p.sp ? 1 : 0) - (G.vsp || 0)) * Math.min(1, dt * 10); const lowT = p.sw / .38 + (p.pt ? 1 : 0) + G.toss, rl = p.rl > 0 ? Math.sin(Math.PI * Math.min(1, (wd.reload - p.rl) / wd.reload)) : 0; G.vlow = (G.vlow || 0) + (Math.min(1.2, lowT) - (G.vlow || 0)) * Math.min(1, dt * 16); G.vrl = (G.vrl || 0) + (Math.min(1, rl * 1.6) - (G.vrl || 0)) * Math.min(1, dt * 14);
     const b = G.bob * 1.6, br = Math.sin(now / 900) * .003, mv = Math.min(1, Math.hypot(p.vx, p.vz) / 5) * i, sp = G.vsp;
-    vm.position.set((.15 * i) + Math.sin(b) * .012 * mv * (1 + sp) - G.swx * .00016, -.15 * i - g.sight * A1 + Math.abs(Math.cos(b)) * .013 * mv + br * i - G.vlow * .3 - G.vrl * .07 + G.swy * .00012, -.45 * i - .34 * A1 + G.kick * .55);
+    const hp0 = g.hip; vm.position.set(((.15 + hp0[0]) * i) + Math.sin(b) * .012 * mv * (1 + sp) - G.swx * .00016, (hp0[1] - .15) * i - g.sight * A1 + Math.abs(Math.cos(b)) * .013 * mv + br * i - G.vlow * .3 - G.vrl * .07 + G.swy * .00012, (hp0[2] - .45) * i - .34 * A1 + G.kick * .55);
     vm.rotation.set(G.kick * .5 * (i * .8 + .2) - sp * .35 - G.vlow * .7 + G.vrl * .35, sp * .75 - G.swx * .0006, G.vrl * -.5 + sp * .15 + Math.sin(b) * .01 * mv); 
     vsun.position.set(-.62, .44, .6).applyQuaternion(tq.copy(cam.quaternion).invert()).multiplyScalar(5); vs.environmentRotation.set(0, -G.yaw, 0); vfl.intensity = G.kick > .02 ? G.kick * 22 : 0; vfl.position.set(0, .05, g.muzzle - .1);
   }

@@ -35,10 +35,10 @@ export const vmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughne
 
 /** Armi: canna verso -z, impugnatura nell'origine. `pos` sposta il modello, `fore` e' il palmo sinistro. */
 export const GUNS = [
-  { mesh: 'pistol', pos: [0, -.048, -.055], rot: Math.PI / 2, muzzle: -.17, my: .065, sight: .085, fore: [-.03, -.03, .0] },
-  { mesh: 'm4', pos: [0, .118, .215], muzzle: -.585, my: .058, sight: .108, fore: [0, .012, -.31] },
-  { mesh: 'akm', pos: [0, .105, .265], muzzle: -.615, my: .062, sight: .108, fore: [0, .022, -.32] },
-  { mesh: 'shot', pos: [0, .085, .3], muzzle: -.7, my: .065, sight: .09, fore: [0, .015, -.33] },
-  { mesh: 'ksr', pos: [0, .2, .375], muzzle: -.905, my: .07, sight: .17, fore: [0, .0, -.36] },
-  { mesh: 'rpk', pos: [0, .105, .265], muzzle: -.78, my: .062, sight: .108, fore: [0, .022, -.34] },
+  { mesh: 'pistol', hip: [0, 0, -.04], muzzle: -.165, my: .055, sight: .088, fore: [-.02, -.03, -.005] },
+  { mesh: 'm4', hip: [.01, -.085, .02], muzzle: -.572, my: .146, sight: .213, fore: [0, .122, -.33] },
+  { mesh: 'akm', hip: [.01, -.03, 0], muzzle: -.66, my: .095, sight: .147, fore: [0, .076, -.31] },
+  { mesh: 'shot', hip: [0, -.02, 0], muzzle: -.716, my: .105, sight: .136, fore: [0, .052, -.40] },
+  { mesh: 'ksr', hip: [.01, -.03, 0], muzzle: -.933, my: .095, sight: .15, fore: [0, .058, -.33] },
+  { mesh: 'rpk', hip: [.01, -.045, .02], muzzle: -.72, my: .107, sight: .172, fore: [0, .042, -.31] },
 ];

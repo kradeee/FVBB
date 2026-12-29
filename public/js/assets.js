@@ -4,8 +4,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { vmat } from './geo.js';
 
-export const AS = { tex: {}, props: {}, loot: {}, guns: {}, trunk: null, clumps: null, soldier: null, sky: null, leaf: null };
-const BASE = '/assets/', KINDS = ['wall', 'slab', 'asphalt', 'dirt', 'grass', 'gravel', 'plaster', 'brick', 'cont', 'metal', 'wood', 'floor', 'paint', 'roof'];
+export const AS = { tex: {}, props: {}, loot: {}, guns: {}, trunk: null, clumps: null, chars: {}, sky: null, leaf: null };
+const CHARS = ['swat', 'fsb', 'army', 'cro', 'cult'], BASE = '/assets/', VER = '?v=2', // da aumentare quando cambiano i file: il browser li tiene in cache un giorno
+   KINDS = ['wall', 'slab', 'asphalt', 'dirt', 'grass', 'gravel', 'plaster', 'brick', 'cont', 'metal', 'wood', 'floor', 'paint', 'roof'];
 
 export const SKY = { t: { value: null }, s: { value: 1 }, time: { value: 0 } };
 // Rumore e sporco in coordinate mondo: rompono la ripetizione delle texture.
@@ -81,22 +82,30 @@ function split(gltf) {
 export async function loadAll(progress) {
   let done = 0, total = 0;
   const job = (w, p) => { total += w; return p.then(v => { done += w; progress(done / total); return v; }); };
-  const get = async (u, k) => { const r = await fetch(BASE + u); if (!r.ok) throw new Error(u); return r[k](); };
-  const tl = new THREE.TextureLoader(), tx = (u, srgb) => tl.loadAsync(BASE + 'tex/' + u + '.webp').then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; });
-  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glb = u => gl.loadAsync(BASE + u + '.glb').then(split);
+  const get = async (u, k) => { const r = await fetch(BASE + u + VER); if (!r.ok) throw new Error(u); return r[k](); };
+  const tl = new THREE.TextureLoader(), tx = (u, srgb) => tl.loadAsync(BASE + 'tex/' + u + '.webp' + VER).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; });
+  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glb = u => gl.loadAsync(BASE + u + '.glb' + VER).then(split);
+  const ctx = async (n, k) => { const t = await tl.loadAsync(BASE + `chars/${n}_${k}.webp` + VER); t.flipY = false; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (k === 'd') t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const loadChar = async n => {
+    const [b, d, nm, r] = await Promise.all([get(`chars/${n}.bin`, 'arrayBuffer'), ctx(n, 'd'), ctx(n, 'n'), ctx(n, 'r')]);
+    AS.chars[n] = { ...readChar(b), mat: weather(new THREE.MeshStandardMaterial({ map: d, normalMap: nm, roughnessMap: r, metalnessMap: r, metalness: 1, roughness: 1 }), 'prop') };
+  };
   const man = get('tex/tex.json', 'json');
   await Promise.all([
     ...KINDS.flatMap(k => { const t = AS.tex[k] = {}; return ['d', 'n', 'r'].map(c => job(1, tx(k + '_' + c, c === 'd').then(q => { t[c] = q; }))); }),
     man.then(m => { for (const k of KINDS) { AS.tex[k].m = m[k][0]; AS.tex[k].avg = m[k].slice(1); } }),
-    job(16, glb('props').then(p => { AS.props = p; })), job(1, glb('loot').then(p => { AS.loot = p; })), job(5, glb('guns').then(p => { AS.guns = p; })), job(1, glb('trunk').then(p => { AS.trunk = p.trunk; })),
+    job(16, glb('props').then(p => { Object.assign(AS.props, p); })), job(21, glb('city').then(p => { Object.assign(AS.props, p); })), job(1, glb('loot').then(p => { AS.loot = p; })), job(5, glb('guns').then(p => { AS.guns = p; })), job(1, glb('trunk').then(p => { AS.trunk = p.trunk; })),
     job(1, tx('leaf', true).then(t => { AS.leaf = t; })), job(3, tx('sky').then(t => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapT = THREE.ClampToEdgeWrapping; AS.sky = t; })),
-    get('clumps.json', 'json').then(c => { AS.clumps = c; }), job(3, get('soldier.bin', 'arrayBuffer').then(b => { AS.soldier = readSoldier(b); })),
+    get('clumps.json', 'json').then(c => { AS.clumps = c; }), ...CHARS.map(n => job(3, loadChar(n))),
   ]);
   const p = AS.tex.paint; Object.assign(vmat, { map: p.d, normalMap: p.n, roughness: .62, metalness: .1 }); vmat.color.setRGB(...p.avg.map(a => 1 / a)); vmat.normalScale.setScalar(.6); weather(vmat, 'plain'); vmat.needsUpdate = true;
 }
 
-function readSoldier(buf) {
-  const len = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))); let o = 4 + len;
-  const f = n => { const a = new Float32Array(buf, o, n); o += n * 4; return a; };
-  const r = { ...h, p: f(h.n * 3), nor: f(h.n * 3), uv: f(h.n * 2), w: f(h.n * 4), ao: f(h.n) }; r.idx = new Uint32Array(buf, o, h.i); o += h.i * 4; r.j = new Uint8Array(buf, o, h.n * 4); o += h.n * 4; r.z = new Uint8Array(buf, o, h.n); return r;
+/** Personaggio: intestazione JSON, vertici quantizzati e quattro liste di indici (tre livelli di dettaglio e le braccia). */
+function readChar(buf) {
+  const len = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))), n = h.n; let o = 4 + len;
+  const rd = (T, c) => { const a = new T(buf, o, c); o += a.byteLength; return a; }, at = (T, k, norm) => new THREE.BufferAttribute(rd(T, n * k), k, norm);
+  const attr = { position: at(Float32Array, 3), normal: at(Int8Array, 4, true), uv: at(Uint16Array, 2, true), skinWeight: at(Uint8Array, 4, true), skinIndex: at(Uint8Array, 4) };
+  const lods = h.lods.map(c => { const g = new THREE.BufferGeometry(); for (const k in attr) g.setAttribute(k, attr[k]); g.setIndex(new THREE.BufferAttribute(rd(Uint16Array, c), 1)); return g; });
+  return { ...h, lods: lods.slice(0, 3), arms: lods[3] };
 }
