@@ -94,7 +94,7 @@ class Inst {
       if (!patched.has(p.mat) && !p.own) { patched.add(p.mat); weather(p.mat, 'prop'); p.mat.needsUpdate = true; }
       const o = new THREE.InstancedMesh(p.geo, p.mat, e.l.length); e.l.forEach(([m, col], i) => { o.setMatrixAt(i, p.mx ? t.multiplyMatrices(m, p.mx) : m); if (col || p.tinted) o.setColorAt(i, col?.isColor ? c.copy(col) : c.set(col ?? '#fff')); });
       o.castShadow = e.size > .35 && !p.noShadow; o.receiveShadow = true; o.matrixAutoUpdate = false; o.computeBoundingSphere(); this.scene.add(o);
-      this.lods.push({ o, cx: e.cx, cz: e.cz, d: (p.far ?? Math.min(500, 16 + e.size * 40)) + e.C * .6, n: p.near ?? 0, s: o.castShadow ? (e.size > 3 ? 85 : 16 + e.size * 10) + e.C * .5 : 0 });
+      this.lods.push({ o, grass: e.parts === shared?.grass ? e.l.length : 0, fix: (p.far ?? 0) >= 400, cx: e.cx, cz: e.cz, d: (p.far ?? Math.min(500, 16 + e.size * 40)) + e.C * .6, n: p.near ?? 0, s: o.castShadow ? (e.size > 3 ? 85 : 16 + e.size * 10) + e.C * .5 : 0 });
     }
   }
 }
@@ -172,11 +172,12 @@ export function buildWorld(map, renderer) {
   const sea = decorate(scene, map, dmz, inst, com, put); plants(map, dmz, inst, com); inst.build();
   return {
     scene, sun, mask,
-    follow(p, k = 1) { // ombre e dettagli seguono il giocatore; le ombre a scatti, senza sfarfallio
+    follow(p, Q = { k: 1, g: 1 }) {
+      const k = Q.k; // ombre e dettagli seguono il giocatore; le ombre a scatti, senza sfarfallio
       SKY.t.value = mask.t; SKY.s.value = mask.s; const g = 124 / 4096 * 16, x = Math.round(p.x / g) * g, z = Math.round(p.z / g) * g;
       sun.target.position.set(x, 0, z); sun.position.set(x + SUN.x * 140, SUN.y * 140, z + SUN.z * 140); SKY.time.value = performance.now() / 1000;
       if (sea) sea.offset.set(SKY.time.value * .006, SKY.time.value * .004);
-      for (const l of inst.lods) { const d = Math.hypot(l.cx - p.x, l.cz - p.z); l.o.visible = d < l.d * k && d >= l.n * k; l.o.castShadow = d < l.s; }
+      for (const l of inst.lods) { const d = Math.hypot(l.cx - p.x, l.cz - p.z); l.o.visible = d < (l.fix ? l.d : l.d * k) && d >= l.n * k; if (l.grass) l.o.count = Math.ceil(l.grass * Q.g); l.o.castShadow = d < l.s * k; }
     },
   };
 }

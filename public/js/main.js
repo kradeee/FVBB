@@ -3,30 +3,34 @@ import { TICK, BTN, FLAG, INTERP_MS, WEAPONS, TIERS, VALS, BOX_TYPES, SHOP, LOAD
 import { World, newState, step, eye, rayBody, dirOf } from '/shared/sim.js';
 import { getMap } from '/shared/map.js';
 import { buildWorld, environment } from './world.js';
-import { loadAll } from './assets.js';
+import { loadAll, SKY } from './assets.js';
 import { Post } from './post.js';
 import { GUNS, Soup, vmat } from './geo.js';
 import { Char, Fx, teamCol, itemMesh, boxMesh, heliMesh, gunModel, armsModel } from './ents.js';
 import * as A from './audio.js';
 import * as H from './hud.js';
+import * as Pad from './pad.js';
 
 const $ = s => document.querySelector(s), el = H.el, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), V = (...a) => new THREE.Vector3(...a);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('pc-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pc-' + k, JSON.stringify(v)); } catch {} } };
-const cfg = { sens: 1, fov: 78, vol: .7, q: 2, ...store.get('cfg', {}) };
+const cfg = { sens: 1, asens: 1, psens: 1, aid: 1, fov: 78, vol: .7, q: 1, ...store.get('cfg', {}) }; if (!cfg.v) { cfg.v = 2; cfg.q = Math.min(1, cfg.q); } // chi giocava prima riparte da Media
+const PAD = Pad.P, QL = [{ k: .5, g: .25, px: .75, ms: 0, sh: 1024, ev: 4 }, { k: .7, g: .5, px: 1, ms: 2, sh: 2048, ev: 3 }, { k: 1, g: 1, px: 1.25, ms: 4, sh: 4096, ev: 2 }]; // distanza, erba, risoluzione, antialias, ombre e ogni quanti fotogrammi si aggiornano
 
 // ---------------------------------------------------------------- rendering
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: cfg.q === 0, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.shadowMap.enabled = cfg.q > 0; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .72; renderer.shadowMap.enabled = cfg.q > 0; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
 try { await loadAll(k => { $('#load b').style.width = Math.round(k * 100) + '%'; }); } catch (e) { console.error(e); $('#load span').textContent = 'Non riesco a scaricare la grafica. Ricarica la pagina.'; throw e; }
 const post = new Post(renderer), cam = new THREE.PerspectiveCamera(cfg.fov, 1, .08, 900); cam.rotation.order = 'YXZ';
 const vcam = new THREE.PerspectiveCamera(52, 1, .01, 10), vs = new THREE.Scene(); vs.environment = environment(renderer); vs.environmentIntensity = .9; const vsun = new THREE.DirectionalLight('#ffd6a4', 3.2); vs.add(vsun, vsun.target);
 let dyn = 1; // risoluzione dinamica: scende se i fotogrammi calano
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, [.75, 1, 1.5][cfg.q]) * dyn); renderer.setSize(w, h, false); const c = renderer.domElement; post.size(c.width, c.height); cam.aspect = vcam.aspect = w / h; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, QL[cfg.q].px) * dyn); renderer.setSize(w, h, false); const c = renderer.domElement; post.size(c.width, c.height); cam.aspect = vcam.aspect = w / h; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 /** Disegna mondo e arma in mano; in qualita' bassa salta la catena di effetti. */
+let shN = 0;
 function draw(vm) {
+  if (shN++ % QL[cfg.q].ev === 0) renderer.shadowMap.needsUpdate = true;
   if (cfg.q) return post.render(cur.scene, cam, vm ? vs : null, vcam, cfg.q > 1);
   renderer.setRenderTarget(null); renderer.clear(); renderer.render(cur.scene, cam); if (vm) { renderer.clearDepth(); renderer.render(vs, vcam); }
 }
@@ -37,10 +41,12 @@ function view(mode) {
 }
 let cur = view('dmz');
 function applyCfg() {
-  store.set('cfg', cfg); A.setVolume(cfg.vol); renderer.shadowMap.enabled = cfg.q > 0; for (const v of Object.values(views)) v.sun.castShadow = cfg.q > 0; resize();
-  for (const [id, k, f] of [['sens', 'sens', v => v.toFixed(2)], ['fov', 'fov', v => v + '°'], ['vol', 'vol', v => Math.round(v * 100) + '%'], ['q', 'q', null]]) { const i = $('#s-' + id); i.value = cfg[k]; if (f) i.previousElementSibling.textContent = f(cfg[k]); }
+  store.set('cfg', cfg); A.setVolume(cfg.vol); const Q = QL[cfg.q]; renderer.shadowMap.enabled = cfg.q > 0; SKY.lite.value = cfg.q ? 0 : 1; shN = 0; post.samples(Q.ms); $('#s-aid').checked = !!cfg.aid;
+  for (const v of Object.values(views)) { v.sun.castShadow = cfg.q > 0; if (v.sun.shadow.mapSize.x !== Q.sh) { v.sun.shadow.mapSize.set(Q.sh, Q.sh); v.sun.shadow.map?.dispose(); v.sun.shadow.map = null; } } resize();
+  for (const [id, k, f] of [['sens', 'sens', v => v.toFixed(2)], ['asens', 'asens', v => v.toFixed(2)], ['psens', 'psens', v => v.toFixed(2)], ['fov', 'fov', v => v + '°'], ['vol', 'vol', v => Math.round(v * 100) + '%'], ['q', 'q', null]]) { const i = $('#s-' + id); i.value = cfg[k]; if (f) i.previousElementSibling.textContent = f(cfg[k]); }
 }
-for (const k of ['sens', 'fov', 'vol', 'q']) $('#s-' + k).addEventListener('input', e => { cfg[k] = +e.target.value; applyCfg(); });
+$('#s-aid').addEventListener('change', e => { cfg.aid = +e.target.checked; applyCfg(); });
+for (const k of ['sens', 'asens', 'psens', 'fov', 'vol', 'q']) $('#s-' + k).addEventListener('input', e => { cfg[k] = +e.target.value; applyCfg(); });
 
 // ---------------------------------------------------------------- rete
 let ws, room = null, retry = 0, ping = 0, leaving = false, end = null;
@@ -108,16 +114,17 @@ function drawLobby() {
 function chatLine(m) { for (const [o, ms] of [[$('#lchat'), 0], [$('#gchat ol'), 9000]]) { const li = el('li'); li.append(el('b', '', m.n + ': '), m.m); o.append(li); while (o.children.length > 40) o.firstChild.remove(); o.scrollTop = 1e6; if (ms) setTimeout(() => li.remove(), ms); } }
 $('#lchatf').onsubmit = e => { e.preventDefault(); const i = $('#lchati'); if (i.value.trim()) send({ t: 'chat', m: i.value }); i.value = ''; };
 const KEYS = [['WASD', 'muovi'], ['Shift', 'corri'], ['C', 'accovacciati, in corsa scivola'], ['Spazio', 'salta'], ['Click', 'spara'], ['Destro', 'mira'], ['R', 'ricarica'], ['1 2 3', 'armi'], ['Q', 'ultima arma'], ['G', 'granata'], ['X', 'metti piastra (tieni)'], ['F', 'interagisci (tieni)'], ['Z', 'segnala'], ['M', 'mappa'], ['Tab', 'punteggi'], ['Invio', 'chat']];
-$('#keys').replaceChildren(...KEYS.map(([k, t]) => { const d = el('div'); d.append(el('b', '', k), ' ' + t); return d; }));
+const drawKeys = () => $('#keys').replaceChildren(...(PAD.on ? Pad.PAD_KEYS : KEYS).map(([k, t]) => { const d = el('div'); d.append(el('b', '', k), ' ' + t); return d; })); drawKeys();
 
 // ---------------------------------------------------------------- input
-let G = null; const keys = new Set(), mouse = { l: 0, r: 0 }; let want = -1, lastSlot = 0, locked = false, typing = false;
+let G = null; const keys = new Set(), mouse = { l: 0, r: 0 }; let want = -1, lastSlot = 0, locked = false, typing = false, paused = false;
+const playing = () => (locked || PAD.on && !paused) && !typing, pause = v => { paused = v; if (v) { drawKeys(); keys.clear(); Pad.reset(); } $('#pause').hidden = !v; };
 const cv = $('#gl');
 const lock = () => { try { const p = cv.requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => { try { cv.requestPointerLock()?.catch?.(() => {}); } catch {} }); } catch { cv.requestPointerLock(); } };
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; if (!locked) { keys.clear(); mouse.l = mouse.r = 0; } if (G) $('#pause').hidden = locked || typing; });
-$('#resume').onclick = () => { A.unlock(); lock(); }; $('#quit').onclick = () => { leaving = true; send({ t: 'leave' }); };
-cv.addEventListener('mousedown', () => { if (G && !locked) { A.unlock(); lock(); } });
-addEventListener('mousemove', e => { if (!locked || !G) return; const z = Math.tan(cam.fov * Math.PI / 360) / Math.tan(cfg.fov * Math.PI / 360), k = .0021 * cfg.sens * z; G.yaw = wrap(G.yaw - e.movementX * k); G.pitch = Math.max(-1.53, Math.min(1.53, G.pitch - e.movementY * k)); G.swx += e.movementX; G.swy += e.movementY; });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; if (!locked) { keys.clear(); mouse.l = mouse.r = 0; } if (G && !typing) { if (locked) pause(false); else if (!PAD.on) pause(true); } });
+$('#resume').onclick = () => { A.unlock(); if (PAD.on) pause(false); else lock(); }; $('#quit').onclick = () => { leaving = true; send({ t: 'leave' }); };
+cv.addEventListener('mousedown', () => { if (G && !locked) { PAD.on = false; A.unlock(); lock(); } });
+addEventListener('mousemove', e => { if (!locked || !G) return; const z = Math.tan(cam.fov * Math.PI / 360) / Math.tan(cfg.fov * Math.PI / 360), k = .0021 * cfg.sens * z * (1 + (cfg.asens - 1) * G.ads); G.yaw = wrap(G.yaw - e.movementX * k); G.pitch = Math.max(-1.53, Math.min(1.53, G.pitch - e.movementY * k)); if (e.movementY > 0) G.rec = Math.max(0, G.rec - e.movementY * k); G.swx += e.movementX; G.swy += e.movementY; });
 addEventListener('mousedown', e => { if (!locked) return; if (e.button === 0) mouse.l = 1; if (e.button === 2) mouse.r = 1; if (e.button === 1) { e.preventDefault(); send({ t: 'ping' }); } });
 addEventListener('mouseup', e => { if (e.button === 0) mouse.l = 0; if (e.button === 2) mouse.r = 0; });
 addEventListener('contextmenu', e => { if (G) e.preventDefault(); });
@@ -127,7 +134,7 @@ const gform = $('#gchat form'), gin = $('#gchat input');
 gform.onsubmit = e => { e.preventDefault(); if (gin.value.trim()) send({ t: 'chat', m: gin.value }); closeChat(); };
 function closeChat() { gin.value = ''; gform.hidden = true; typing = false; gin.blur(); }
 addEventListener('keydown', e => {
-  if (!G) return; if (typing) { if (e.code === 'Escape') closeChat(); return; } if (!locked) return;
+  if (!G) return; if (typing) { if (e.code === 'Escape') closeChat(); return; } if (!locked) { if (e.code === 'Escape' && PAD.on) pause(!paused); return; }
   if (['Tab', 'Space', 'KeyF', 'KeyC', 'KeyR', 'KeyS', 'Slash', 'Quote'].includes(e.code) || e.altKey) e.preventDefault(); if (e.repeat) return; keys.add(e.code);
   const d = /^Digit([1-9])$/.exec(e.code);
   if (d) { if (G.shop) { if (d[1] <= SHOP.length) send({ t: 'buy', i: d[1] - 1 }); } else if (d[1] < 4) slotTo(d[1] - 1); }
@@ -140,34 +147,35 @@ addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Tab') $('#
 addEventListener('blur', () => { keys.clear(); mouse.l = mouse.r = 0; });
 addEventListener('beforeunload', e => { if (G) e.preventDefault(); });
 function buttons() {
-  const k = c => keys.has(c); if (!locked || typing) return 0;
+  const k = c => keys.has(c); if (!playing()) return 0; if (PAD.on && !locked) return Pad.buttons(G.u);
   return (k('KeyW') || k('ArrowUp') ? BTN.F : 0) | (k('KeyS') || k('ArrowDown') ? BTN.B : 0) | (k('KeyA') || k('ArrowLeft') ? BTN.L : 0) | (k('KeyD') || k('ArrowRight') ? BTN.R : 0) | (k('Space') ? BTN.JUMP : 0) | (k('KeyC') ? BTN.CROUCH : 0) | (k('ShiftLeft') || k('ShiftRight') ? BTN.SPRINT : 0)
     | (mouse.l ? BTN.FIRE : 0) | (mouse.r ? BTN.ADS : 0) | (k('KeyR') ? BTN.RELOAD : 0) | (k('KeyG') ? BTN.GREN : 0) | (k('KeyF') ? BTN.USE : 0) | (k('KeyX') ? BTN.PLATE : 0);
 }
 
 // ---------------------------------------------------------------- partita
 const vm = new THREE.Group(), tq = new THREE.Quaternion(), vfl = new THREE.PointLight('#ffb060', 0, 3); vs.add(vm); vm.add(vfl); let vgid = -1, vgun = null;
-let arms = null, armCol = '';
+let arms = null;
 const vguns = [];
 function setVm(id) {
-  const col = teamCol(G.mode, G.team); if (col !== armCol) { armCol = col; if (arms) vm.remove(arms); arms = armsModel(col); vm.add(arms); vgid = -1; }
+  if (!arms) vm.add(arms = armsModel());
   if (id === vgid) return; vgid = id; if (vgun) vm.remove(vgun); vgun = vguns[id] ??= gunModel(id); vm.add(vgun);
-  const f = GUNS[id].fore; arms.R.position.set(0, 0, 0); arms.L.position.set(f[0], f[1] - .02, f[2]); // il palmo sinistro va sull'astina
+  const f = GUNS[id].fore; const pi = id === 0; arms.R.position.set(pi ? .035 : 0, pi ? -.045 : 0, pi ? .03 : 0); arms.R.rotation.x = pi ? .25 : 0;
+  arms.L.position.set(f[0] + (pi ? .01 : 0), f[1] - (pi ? .05 : 0), f[2]); arms.L.rotation.x = pi ? .2 : 0; // il palmo sinistro va sull'astina, con la pistola sotto il calcio
 }
 
 function startGame(m) {
   stopGame(); end = null; cur = view(m.mode); const S = cur.scene; applyCfg(); H.reset(); H.setMap(cur.map); H.state('');
-  G = { mode: m.mode, dmz: m.mode === 'dmz', me: m.me, team: m.team, ends: m.ends, limit: m.limit, roster: m.roster, score: m.score, yaw: m.yaw, pitch: 0, p: newState(0, 0, 0), prev: null, pend: [], out: [], seq: Math.floor(performance.now()), acc: 0, off: null, alive: false, ents: new Map(), items: new Map(), boxes: [], nades: new Map(), corpses: [], pings: [], shots: [], ex: m.ex.map(e => ({ st: e[0], until: e[1] })), helis: [], kick: 0, kx: 0, ky: 0, swx: 0, swy: 0, ey: 1.62, bob: 0, ads: 0, land: 0, err: V(), map: false, shop: false, group: new THREE.Group(), stepD: 0, u: null, tilt: 0, camp: V(), dead: null, sp: 0 };
+  G = { mode: m.mode, dmz: m.mode === 'dmz', me: m.me, team: m.team, ends: m.ends, limit: m.limit, roster: m.roster, score: m.score, yaw: m.yaw, pitch: 0, p: newState(0, 0, 0), prev: null, pend: [], out: [], seq: Math.floor(performance.now()), acc: 0, off: null, alive: false, ents: new Map(), items: new Map(), boxes: [], nades: new Map(), corpses: [], pings: [], shots: [], ex: m.ex.map(e => ({ st: e[0], until: e[1] })), helis: [], kick: 0, kx: 0, ky: 0, swx: 0, swy: 0, ey: 1.62, bob: 0, ads: 0, rec: 0, recT: 0, land: 0, err: V(), map: false, shop: false, group: new THREE.Group(), stepD: 0, u: null, tilt: 0, camp: V(), dead: null, sp: 0 };
   S.add(G.group);
   if (G.dmz) {
     cur.map.loot.forEach((b, i) => addBox({ i, ...b })); for (const [i, x, y, z] of m.drops) addBox({ i, x, y, z, t: 'drop' }); for (const i of m.open) openBox(i, true);
     cur.map.extracts.forEach(([x, z]) => { const r = new THREE.Mesh(new THREE.RingGeometry(EXTRACT.radius - .25, EXTRACT.radius, 48), new THREE.MeshBasicMaterial({ color: '#cfe88f', transparent: true, opacity: .55, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.set(x, .06, z); const f = new THREE.Mesh(new Soup().C(0, .2, 0, .05, .4, '#c0321f').B(0, .02, 0, .3, .04, .3, '#333').geo(), vmat); f.position.set(x, 0, z); const h = heliMesh(); h.visible = false; G.helis.push(h); G.group.add(r, f, h); });
   }
   for (const i of m.items) addItem(i);
-  show(''); lock(); setTimeout(() => { if (G && !locked) $('#pause').hidden = false; }, 400);
+  show(''); pause(false); if (!PAD.on) lock(); setTimeout(() => { if (G && !locked && !PAD.on) pause(true); }, 400);
   H.msg(G.dmz ? 'Raccogli bottino, poi chiama l\'elicottero (segni verdi sulla mappa, tasto M)' : `Primo a ${m.limit} uccisioni`);
 }
-function stopGame() { if (!G) return; cur.scene.remove(G.group); for (const e of G.ents.values()) cur.scene.remove(e.ch.root); for (const c of G.corpses) cur.scene.remove(c.ch.root); G = null; $('#pause').hidden = true; closeChat(); A.heli(999); if (document.pointerLockElement) document.exitPointerLock(); }
+function stopGame() { if (!G) return; cur.scene.remove(G.group); for (const e of G.ents.values()) cur.scene.remove(e.ch.root); for (const c of G.corpses) cur.scene.remove(c.ch.root); G = null; pause(false); closeChat(); A.heli(999); if (document.pointerLockElement) document.exitPointerLock(); }
 function finishGame(m) {
   const g = G; if (!g) return; const mine = m.rows.find(r => r[0] === g.me), t = $('#rtitle'), won = m.win !== null && m.win === g.team; stopGame(); end = m;
   t.textContent = m.win === null ? 'Pareggio' : won ? 'Vittoria' : 'Sconfitta'; t.style.color = won ? '#f2b632' : '';
@@ -236,7 +244,7 @@ const hooks = {
       const b = V(o.x + x * L, o.y + y * L, o.z + z * L); if (d.pellets < 2 || Math.random() < .5) cur.fx.tracer(m, b); if (!body && t.hit) cur.fx.impact(b, V(t.nx, t.ny, t.nz));
     }
     cur.fx.flash(m, ads ? .35 : .7); A.play('shot', { arg: id, gain: .75 }); G.kick = Math.min(.16, G.kick + .03 + d.kick * 1.6);
-    const k = d.kick * (ads ? .8 : 1) * (p.cr ? .8 : 1); G.kx += k; G.ky += (Math.random() - .5) * k * .8;
+    Pad.rumble(Math.min(1, d.kick * 14), .25, 60); G.recT = performance.now(); const k = d.kick * (ads ? .8 : 1) * (p.cr ? .8 : 1); G.kx += k; G.ky += (Math.random() - .5) * k * .5;
   },
   grenade() { A.play('whoosh'); G.toss = 1; },
 };
@@ -258,22 +266,40 @@ function interp(e, t) {
 const tmp = V(); const HINT = { rev: u => 'Rianima ' + nameOf(u[1]), box: u => 'Apri: ' + (BOX_TYPES[G.boxes[u[1]]?.t]?.name ?? 'cassa'), ex: u => 'Chiama l\'elicottero', shop: () => 'Usa il distributore', it: u => { const i = G.items.get(u[1]); return !i ? '' : i.k === 'wpn' ? `Prendi ${WEAPONS[i.a].name} (${TIERS[i.b].name})` : `Prendi ${VALS[i.a][0]} · ${H.money(VALS[i.a][1])}`; } };
 function project(x, y, z) { tmp.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (tmp.z > -.2) return null; tmp.applyMatrix4(cam.projectionMatrix); return [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight]; }
 
-let miniAt = 0;
+/** Controller in partita: visuale, aiuto alla mira e tasti che non passano dalla simulazione. */
+function padFrame(dt) {
+  if (Pad.hit(9) && !locked) pause(!paused); if (locked || !playing() || !PAD.on) return; const p = G.p; mouse.l = mouse.r = 0;
+  if (Pad.hit(1)) { if (G.shop) G.shop = false; else PAD.crouch = !PAD.crouch; } if (Pad.hit(10)) { PAD.sprint = !PAD.sprint; if (PAD.sprint) PAD.crouch = false; }
+  if (G.shop) { const d = +Pad.hit(13) - +Pad.hit(12); if (d) { G.si = ((G.si || 0) + d + SHOP.length) % SHOP.length; A.play('click'); } if (Pad.hit(0)) send({ t: 'buy', i: G.si || 0 }); }
+  else { if (Pad.hit(12)) slotTo(2); if (Pad.hit(13)) { G.map = !G.map; $('#bigmap').hidden = !G.map; } }
+  if (Pad.hit(3)) { const i = [0, 1].find(k => p.w[k] && k !== p.slot); slotTo(i ?? (p.slot === 2 ? 0 : 2)); } if (Pad.hit(11)) send({ t: 'ping' });
+  if (Pad.hit(8)) { H.table($('#board table'), G.roster, G.mode, G.me); $('#board').hidden = false; } if (Pad.up(8)) $('#board').hidden = true;
+  const z = Math.tan(cam.fov * Math.PI / 360) / Math.tan(cfg.fov * Math.PI / 360) * (1 - .25 * G.ads); let [vy, vp] = Pad.look(dt, cfg.psens, z);
+  if (cfg.aid && G.alive && !p.dn) {
+    const c = cam.position, T = []; for (const [id, e] of G.ents) { const s = e.pos; if (!s || e.team === G.team || s.fl & FLAG.DOWN) continue; const dx = s.x - c.x, dz = s.z - c.z, d = Math.hypot(dx, dz), y = s.y + (s.fl & FLAG.CROUCH ? .95 : 1.3); if (d < 1 || d > 60 || Math.abs(wrap(Math.atan2(-dx, -dz) - G.yaw)) > .5 || !cur.world.sees(c.x, c.y, c.z, s.x, y, s.z)) continue; T.push({ id, d, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(y - c.y, d) }); }
+    const a = Pad.assist(T, G.yaw, G.pitch, G.ads > .3 || Pad.down(7), dt); vy *= a.slow; vp *= a.slow; G.yaw += a.yaw; G.pitch += a.pitch;
+  }
+  if (vp < 0) G.rec = Math.max(0, G.rec + vp * dt); G.yaw = wrap(G.yaw + vy * dt); G.pitch = Math.max(-1.53, Math.min(1.53, G.pitch + vp * dt)); G.swx -= vy * dt * 300; G.swy -= vp * dt * 300;
+}
+let miniAt = 0, frameN = 0;
 function frame(dt, now) {
+  padFrame(dt);
   const fx = cur.fx, p = G.p, rt = renderT(), k12 = Math.min(1, dt * 12);
   if (G.alive) { G.acc = Math.min(.25, G.acc + dt); while (G.acc >= TICK) { G.acc -= TICK; simulate(); } }
   // rinculo: sale di colpo e rientra in parte
-  const q = Math.min(1, dt * 22); G.pitch = Math.min(1.53, G.pitch + G.kx * q * .75); G.yaw = wrap(G.yaw + G.ky * q); G.kx *= 1 - q; G.ky *= 1 - q;
+  const q = Math.min(1, dt * 22); G.pitch = Math.min(1.53, G.pitch + G.kx * q * .75); G.rec += G.kx * q * .75; if (now - G.recT > 130 && G.rec > 1e-5) { const r = G.rec * Math.min(1, dt * 7); G.pitch -= r; G.rec -= r; } // smesso di sparare la mira torna dov'era
+  G.yaw = wrap(G.yaw + G.ky * q); G.kx *= 1 - q; G.ky *= 1 - q;
   // altri giocatori e bot
   for (const [id, e] of G.ents) {
-    if (!e.buf.length) continue; const s = e.pos = interp(e, rt), c = e.ch; c.root.visible = !(id === G.sp && !G.alive); c.setGun(s.w); const ox = c.last?.[0] ?? s.x, oz = c.last?.[1] ?? s.z; c.update(s.x, s.y, s.z, s.yaw, s.pitch, s.fl, dt);
+    if (!e.buf.length) continue; const s = e.pos = interp(e, rt), c = e.ch; c.root.visible = !(id === G.sp && !G.alive); c.setGun(s.w); const ox = c.last?.[0] ?? s.x, oz = c.last?.[1] ?? s.z; const far = Math.hypot(s.x - cam.position.x, s.z - cam.position.z) > 45; c.lag = (c.lag || 0) + dt;
+    if (far && (id + frameN) % 3) { c.root.position.set(s.x, s.y, s.z); continue; } c.update(s.x, s.y, s.z, s.yaw, s.pitch, s.fl, c.lag); c.lag = 0; // lontano le ossa si aggiornano un fotogramma su tre
     if (s.fl & FLAG.GROUND && !(s.fl & FLAG.CROUCH)) { e.stepD += Math.hypot(s.x - ox, s.z - oz); if (e.stepD > 2.1) { e.stepD = 0; A.play('step', { pos: [s.x, s.y, s.z], range: 22, gain: e.team === G.team ? .5 : 1.1 }); } }
   }
   for (const c of G.corpses) { c.t += dt; c.ch.fall(c.t); if (c.t > 9) c.ch.root.position.y -= dt * .3; } while (G.corpses.length && G.corpses[0].t > 11) cur.scene.remove(G.corpses.shift().ch.root);
   for (const b of G.boxes) if (b?.to) b.o.lid.rotation.x += (b.to - b.o.lid.rotation.x) * Math.min(1, dt * 7);
   for (const n of G.nades.values()) { n.position.lerp(n.to, Math.min(1, dt * 16)); n.rotation.x += dt * 9; }
   // telecamera
-  let hp = p.hp, me; const ads = G.alive && mouse.r && !p.pt && p.rl <= 0 && !p.sw && !p.dn; G.ads += (+!!ads - G.ads) * Math.min(1, dt * 15); const wd = WEAPONS[p.w[p.slot][0]];
+  let hp = p.hp, me; const ads = G.alive && (mouse.r || PAD.on && !locked && playing() && Pad.down(6)) && !p.pt && p.rl <= 0 && !p.sw && !p.dn; G.ads += (+!!ads - G.ads) * Math.min(1, dt * 15); const wd = WEAPONS[p.w[p.slot][0]];
   if (G.alive) {
     const a = G.acc / TICK, r = G.prev; G.err.multiplyScalar(Math.exp(-14 * dt)); const e = eye(p); G.ey += (e - G.ey) * k12; G.land *= Math.exp(-9 * dt);
     const x = r.x + (p.x - r.x) * a + G.err.x, z = r.z + (p.z - r.z) * a + G.err.z, y = r.y + (p.y - r.y) * a + G.err.y; G.sy = G.sy === undefined || Math.abs(G.sy - y) > 1 || !p.gd ? y : G.sy + (y - G.sy) * Math.min(1, dt * 18);
@@ -287,7 +313,7 @@ function frame(dt, now) {
   { // l'occhio si adatta a chi entra al chiuso
     const c = cam.position, up = cur.world.ray(c.x, c.y, c.z, 0, 1, 0, 14).hit ? 1.2 : .74; G.ex0 = (G.ex0 ?? up) + (up - (G.ex0 ?? up)) * Math.min(1, dt * 2.2); renderer.toneMappingExposure = G.ex0; vs.environmentIntensity = up > 1 ? .5 : .9; vsun.visible = up < 1;
   }
-  cam.updateMatrixWorld(); A.listener(cam.position.x, cam.position.y, cam.position.z, G.yaw); cur.follow(cam.position, [.6, .85, 1][cfg.q]);
+  cam.updateMatrixWorld(); A.listener(cam.position.x, cam.position.y, cam.position.z, G.yaw); cur.follow(cam.position, QL[cfg.q]);
   // elicotteri
   let hd = 999; G.helis.forEach((h, i) => {
     const e = G.ex[i], [x, z] = cur.map.extracts[i], left = (e.until - (now - G.off)) / 1e3; let y = null; if (e.st === 1 && left < 14) y = Math.pow(Math.max(0, left) / 14, 1.5) * 70; if (e.st === 2) y = 0; if (e.st === 3) { const t = EXTRACT.cooldown - left; if (t < 14) y = Math.pow(t / 14, 1.7) * 80; }
@@ -302,8 +328,8 @@ function frame(dt, now) {
     const id = p.w[p.slot][0], g = GUNS[id], A1 = G.ads, i = 1 - A1; setVm(id); G.kick *= Math.exp(-13 * dt); G.toss = (G.toss || 0) * Math.exp(-6 * dt); G.swx *= Math.exp(-12 * dt); G.swy *= Math.exp(-12 * dt);
     G.vsp = (G.vsp || 0) + ((p.sp ? 1 : 0) - (G.vsp || 0)) * Math.min(1, dt * 10); const lowT = p.sw / .38 + (p.pt ? 1 : 0) + G.toss, rl = p.rl > 0 ? Math.sin(Math.PI * Math.min(1, (wd.reload - p.rl) / wd.reload)) : 0; G.vlow = (G.vlow || 0) + (Math.min(1.2, lowT) - (G.vlow || 0)) * Math.min(1, dt * 16); G.vrl = (G.vrl || 0) + (Math.min(1, rl * 1.6) - (G.vrl || 0)) * Math.min(1, dt * 14);
     const b = G.bob * 1.6, br = Math.sin(now / 900) * .003, mv = Math.min(1, Math.hypot(p.vx, p.vz) / 5) * i, sp = G.vsp;
-    const hp0 = g.hip; vm.position.set(((.15 + hp0[0]) * i) + Math.sin(b) * .012 * mv * (1 + sp) - G.swx * .00016, (hp0[1] - .15) * i - g.sight * A1 + Math.abs(Math.cos(b)) * .013 * mv + br * i - G.vlow * .3 - G.vrl * .07 + G.swy * .00012, (hp0[2] - .45) * i - .34 * A1 + G.kick * .55);
-    vm.rotation.set(G.kick * .5 * (i * .8 + .2) - sp * .35 - G.vlow * .7 + G.vrl * .35, sp * .75 - G.swx * .0006, G.vrl * -.5 + sp * .15 + Math.sin(b) * .01 * mv); 
+    const hp0 = g.hip; vm.position.set(((.15 + hp0[0]) * i) + Math.sin(b) * .012 * mv * (1 + sp) - G.swx * .00016, (hp0[1] - .15) * i - (g.sight + .007) * A1 + Math.abs(Math.cos(b)) * .013 * mv + br * i - G.vlow * .3 - G.vrl * .07 + G.swy * .00012, (hp0[2] - .45) * i - .4 * A1 + G.kick * (.55 - .3 * A1));
+    vm.rotation.set(G.kick * .5 * (i * .9 + .1) - sp * .35 - G.vlow * .7 + G.vrl * .35, sp * .75 - G.swx * .0006, G.vrl * -.5 + sp * .15 + Math.sin(b) * .01 * mv); 
     vsun.position.set(-.62, .44, .6).applyQuaternion(tq.copy(cam.quaternion).invert()).multiplyScalar(5); vs.environmentRotation.set(0, -G.yaw, 0); vfl.intensity = G.kick > .02 ? G.kick * 22 : 0; vfl.position.set(0, .05, g.muzzle - .1);
   }
   draw(showVm);
@@ -313,7 +339,7 @@ function frame(dt, now) {
   H.clock(G.ends - (now - G.off)); const kills = id => G.roster.find(r => r[0] === id)?.[3] ?? 0;
   if (G.mode === 'tdm') H.scores(String(G.score[G.team] ?? 0), String(G.score[1 - G.team] ?? 0)); else if (G.mode === 'ffa') H.scores(String(kills(G.me)), String(Math.max(0, ...G.roster.filter(r => r[0] !== G.me).map(r => r[3])))); else H.scores('', '');
   const u = G.alive && !G.shop && G.u; H.prompt(u ? HINT[u[0]](u) : '', u && ['it', 'shop'].includes(u[0]) ? null : u?.[2]);
-  if (G.shop && (!G.alive || !cur.map.shops.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 4))) G.shop = false; const sk = G.shop ? p.cash : null; if (sk !== G.sk) { G.sk = sk; H.shop(sk); }
+  if (G.shop && (!G.alive || !cur.map.shops.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 4))) G.shop = false; const sk = G.shop ? p.cash + '|' + (PAD.on ? G.si || 0 : -1) : null; if (sk !== G.sk) { G.sk = sk; H.shop(G.shop ? p.cash : null, PAD.on ? G.si || 0 : -1); }
   if (!G.alive) H.state(G.dead ? (G.dead.bn && G.dead.by !== G.me ? `Eliminato da ${G.dead.bn}` : 'Sei fuori') : G.dmz ? 'Estratto' : '', G.dmz ? (G.sp ? `Stai guardando ${nameOf(G.sp)}` : '') : G.resp !== undefined ? `Rientro tra ${G.resp}` : ''); else if (p.dn) H.state('A terra', 'Striscia verso un compagno'); else if (ws?.readyState === 1) H.state('');
   const dots = [], mates = [];
   for (const r of G.roster) if (r[2] === G.team && r[0] !== G.me && G.mode !== 'ffa') {
@@ -327,19 +353,34 @@ function frame(dt, now) {
     cur.map.extracts.forEach(([x, z, n], i) => { const e = G.ex[i], d = Math.hypot(x - me.x, z - me.z), left = Math.max(0, Math.ceil((e.until - (now - G.off)) / 1e3)), t = e.st === 1 ? `arriva tra ${left}` : e.st === 2 ? `parte tra ${left}` : e.st === 3 ? 'non disponibile' : ''; dots.push({ x, z, c: e.st === 3 ? '#8b8f8c' : '#cfe88f', pin: 1, n: n + (t ? ` · ${t}` : '') }); marks.push([bear(x, z), '#cfe88f']); if (d < 60 || e.st === 1 || e.st === 2) { const a = project(x, 3.2, z); H.label('x' + i, 'ext', `${n} ${Math.round(d)} m${t ? ' · ' + t : ''}`, a?.[0], a?.[1], !!a); } });
     for (const [x, z] of cur.map.shops) dots.push({ x, z, c: '#c4512f', n: G.map ? 'Distributore' : '' }); for (const b of G.boxes) if (b?.t === 'drop' && !b.open) dots.push({ x: b.x, z: b.z, c: '#ff8a4d', pin: 1, n: 'Rifornimenti' });
   }
-  G.shots = G.shots.filter(s => now - s.t < 1500); if (now - miniAt > 33) { miniAt = now; const all = [...dots, ...G.shots.filter(s => Math.hypot(s.x - me.x, s.z - me.z) < 70).map(s => ({ ...s, c: '#ff4a2a' }))]; H.minimap(me, all); H.compass(G.yaw, marks); if (G.map) H.bigmap(me, dots, cur.map.pois); H.sweep(); }
+  G.shots = G.shots.filter(s => now - s.t < 1500); if (now - miniAt > 66) { miniAt = now; const all = [...dots, ...G.shots.filter(s => Math.hypot(s.x - me.x, s.z - me.z) < 70).map(s => ({ ...s, c: '#ff4a2a' }))]; H.minimap(me, all); H.compass(G.yaw, marks); if (G.map) H.bigmap(me, dots, cur.map.pois); H.sweep(); }
   H.net(`${Math.round(ping)} ms · ${Math.round(fps)} fps`);
 }
 
 // ---------------------------------------------------------------- ciclo
 let last = performance.now(), fps = 60;
 let adAt = 0;
-function adapt(now) { if (document.hidden) { adAt = now + 3000; return; } if (now < adAt) return; adAt = now + 1500; const d = fps < 42 ? Math.max(.55, dyn - .1) : fps > 57 && dyn < 1 ? Math.min(1, dyn + .05) : dyn; if (d !== dyn) { dyn = d; resize(); } }
+function adapt(now) { // prima scende la risoluzione, poi la qualita'
+  if (document.hidden) { adAt = now + 3000; return; } if (now < adAt) return; adAt = now + 1200;
+  if (G && fps < 40 && dyn <= .65 && cfg.q > 0) { cfg.q--; dyn = .8; applyCfg(); H.msg(`Qualità portata a ${['Bassa', 'Media'][cfg.q]} per tenere fluido il gioco`); adAt = now + 5000; return; }
+  const d = fps < 50 ? Math.max(cfg.q ? .6 : .75, dyn - .1) : fps > 57 && dyn < 1 ? Math.min(1, dyn + .05) : dyn; if (d !== dyn) { dyn = d; resize(); } }
 function loop(now) {
-  requestAnimationFrame(loop); now = performance.now(); const dt = Math.min(.25, (now - last) / 1000) || .001; last = now; fps += (1 / dt - fps) * .05; adapt(now);
+  requestAnimationFrame(loop); now = performance.now(); const dt = Math.min(.25, (now - last) / 1000) || .001; last = now; fps += (1 / dt - fps) * .05; frameN++; adapt(now);
+  const was = PAD.on; Pad.poll(); if (PAD.on !== was) { document.body.classList.toggle('pad', PAD.on); $('#prompt kbd').textContent = PAD.on ? 'X' : 'F'; drawKeys(); if (G && !PAD.on && !locked) pause(true); }
+  if (G && PAD.on && locked) document.exitPointerLock(); // si passa dal mouse al controller
+  if (!G || paused) Pad.menu(now, () => { if (G && paused) pause(false); });
   if (G) return frame(dt, now);
   renderer.toneMappingExposure = .74; const v = cur.map.view, t = now / 26000; cam.fov = 60; cam.updateProjectionMatrix(); const R = Math.hypot(v[0], v[2]) * .8, a = Math.atan2(v[2], v[0]) + Math.sin(t) * .5;
-  cam.position.set(Math.cos(a) * R, v[1], Math.sin(a) * R); cam.lookAt(cur.map.hx > 60 ? -30 : 0, 3, 0); cur.follow(cam.position); cur.fx.update(dt, 800); draw(false);
+  cam.position.set(Math.cos(a) * R, v[1], Math.sin(a) * R); cam.lookAt(cur.map.hx > 60 ? -30 : 0, 3, 0); cur.follow(cam.position, QL[cfg.q]); cur.fx.update(dt, 800); draw(false);
 }
-$('#load').remove(); applyCfg(); show('home'); requestAnimationFrame(loop);
-if (new URLSearchParams(location.search).has('debug')) window.__pc = { get G() { return G; }, cam, renderer, draw, view(m) { return cur = view(m); }, keys, mouse, force(v) { locked = v; }, get cur() { return cur; }, send };
+/** Compila i materiali e carica le texture prima di giocare: altrimenti scatta a ogni cosa vista per la prima volta. */
+function warm() {
+  applyCfg(); const g = new THREE.Group(), hid = [], t = new THREE.WebGLRenderTarget(32, 32, { type: THREE.HalfFloatType, samples: QL[cfg.q].ms });
+  for (const [c, k] of [['#2f8f8a'], ['#c4512f'], ['#5d5a48', 0], ['#5d5a48', 1], ['#5d5a48', 2], ['#5d5a48', 3]]) g.add(new Char(c, k).root); if (cur.map.hx > 60) g.add(heliMesh()); cur.scene.add(g);
+  cur.scene.traverse(o => { if (o.isMesh || o.isSprite || o.isPoints) { hid.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } }); for (let i = 0; i < 6; i++) { vguns[i] ??= gunModel(i); vm.add(vguns[i]); } arms ??= armsModel(); vm.add(arms);
+  cam.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(cfg.q ? t : null); renderer.clear(); renderer.render(cur.scene, cam); renderer.render(vs, vcam); renderer.setRenderTarget(null);
+  for (const [o, v, f] of hid) { o.visible = v; o.frustumCulled = f; } cur.scene.remove(g); for (const o of vguns) vm.remove(o); t.dispose(); shN = 0;
+}
+addEventListener('gamepadconnected', () => { if (G) H.msg('Controller collegato'); else $('#padok').hidden = false; }); addEventListener('gamepaddisconnected', () => { $('#padok').hidden = true; if (G) H.msg('Controller scollegato'); });
+warm(); $('#load').remove(); applyCfg(); show('home'); requestAnimationFrame(loop);
+if (new URLSearchParams(location.search).has('debug')) window.__pc = { get G() { return G; }, cam, renderer, draw, view(m) { return cur = view(m); }, keys, mouse, Pad, cfg, vs, vcam, get fps() { return fps; }, get dyn() { return dyn; }, force(v) { locked = v; }, get cur() { return cur; }, send };

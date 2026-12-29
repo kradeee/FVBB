@@ -1,11 +1,25 @@
 # Porto Cenere
 
-Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo 6 giocatori. Three.js nel client, server Node autorevole via WebSocket. I suoni sono generati dal codice; texture, cielo e modelli stanno in `public/assets` (circa 14 MB, scaricati al primo avvio).
+Sparatutto in prima persona da browser, 3 contro 3, in stanza privata da massimo 6 giocatori. Three.js nel client, server Node autorevole via WebSocket. I suoni sono generati dal codice; texture, cielo e modelli stanno in `public/assets` (circa 27 MB, scaricati al primo avvio).
 
 ## Modalità
 
 - **Estrazione**: due squadre da 3 su una mappa di 240×240 m con bot. Si aprono casse, si raccoglie bottino, si compra al distributore, si chiama l'elicottero. Conta solo ciò che si porta fuori. A terra si può essere rianimati.
 - **Deathmatch a squadre** e **Tutti contro tutti**: arena Molo 7 con rientro automatico. I posti vuoti possono andare ai bot.
+
+## Comandi
+
+Mouse e tastiera, oppure un controller Xbox (o compatibile con la mappatura standard del browser). Dopo averlo collegato basta premere un tasto: funziona anche nei menu. L'elenco completo dei tasti è nella schermata di pausa, insieme a sensibilità e aiuto alla mira.
+
+| Controller | Azione | Controller | Azione |
+|---|---|---|---|
+| Stick sinistro | muovi | LB (tieni) | piastra |
+| Stick destro | guarda | RB | granata |
+| RT / LT | spara / mira | L3 / R3 | corri / segnala |
+| A | salta | Croce su | pistola |
+| B | accovacciati, in corsa scivola | Croce giù | mappa |
+| X | ricarica, tieni per interagire | View | punteggi |
+| Y | cambia arma | Menu | pausa |
 
 ## Avvio in locale
 
@@ -57,6 +71,7 @@ Personaggi, armi, mezzi ed edifici vengono da Sketchfab, scaricati dalla raccolt
 - [Remington 870 Shotgun](https://sketchfab.com/3d-models/6db0ad4764d14eee8f063eea3600071b) di Andrei Milin
 - [Sniper](https://sketchfab.com/3d-models/cdefd833b4b5407ba32c53c9e7f50cae) di DJMaesen
 - [LMG](https://sketchfab.com/3d-models/8c24d7374ea64bdab1c30f49c69d5ed8) di DJMaesen
+- [First Person arms](https://sketchfab.com/3d-models/e3c42c05b22944e5839deb8e003f0987) di DJMaesen
 
 **Ambiente**
 
@@ -76,4 +91,6 @@ Personaggi, armi, mezzi ed edifici vengono da Sketchfab, scaricati dalla raccolt
 
 I due operatori di SpatialNeglect usano a loro volta elementi di ErhanMatur, Bzovius, SrGeneroso, shedmon, Albin e Mayess. Modifiche: scala, posa, riduzione dei poligoni e delle texture, unione dei materiali; tolti gli accessori non usati, il marchio dai container e le armi incluse nei personaggi.
 
-Se il gioco va a scatti, abbassare la qualità nelle impostazioni.
+## Prestazioni
+
+La qualità iniziale è Media. Se il gioco va a scatti riduce da solo la risoluzione e poi la qualità; si può anche scegliere Bassa nella schermata di pausa. I valori per livello sono in `QL`, in `public/js/main.js`.

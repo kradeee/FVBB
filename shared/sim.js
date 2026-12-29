@@ -96,8 +96,8 @@ export const giveWeapon = (s, slot, id, tier, mag = WEAPONS[id].mag, mags = 3) =
   s.w[slot] = [id, tier, mag];
   s.res[id] = Math.max(s.res[id], WEAPONS[id].mag * mags);
 };
-export const height = s => s.dn ? .8 : s.cr ? 1.2 : 1.8;
-export const eye = s => s.dn ? .5 : s.cr ? 1.02 : 1.62;
+export const height = s => s.dn ? .8 : s.cr ? 1.4 : 1.8;
+export const eye = s => s.dn ? .5 : s.cr ? 1.16 : 1.62;
 export const dirOf = (yaw, pitch) => {
   const c = Math.cos(pitch);
   return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c];
@@ -198,7 +198,7 @@ export function step(p, c, dt, w, h) {
     wpn[2]--; p.cd += 60 / def.rpm; p.sn = (p.sn + 1) & 0xffff;
     if (h?.shot) {
       let sd = ads ? def.ads : def.hip;
-      if (Math.hypot(p.vx, p.vz) > 1 && !ads) sd *= 1.35;
+      if (Math.hypot(p.vx, p.vz) > 1 && !ads) sd *= 1.2;
       if (p.cr) sd *= .75;
       if (!p.gd) sd = sd * 1.8 + .02;
       sd += p.bl;
@@ -220,7 +220,7 @@ export function rayBody(ox, oy, oz, dx, dy, dz, max, x, y, z, ht, big = 1) {
     const n = Math.max(Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz), 0), f = Math.min(Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz));
     return n <= f && n < max ? n : null;
   };
-  const r = .33 * big, q = .17 * big, top = y + ht * big;
+  const r = .36 * big, q = .19 * big, top = y + ht * big;
   const hd = slab(x - q, top - .34 * big, z - q, x + q, top, z + q);
   const bd = slab(x - r, y, z - r, x + r, top - .32 * big, z + r);
   if (hd === null && bd === null) return null;

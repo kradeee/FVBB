@@ -55,9 +55,9 @@ export function squad(list) {
   const k = JSON.stringify(list); if (k === sqKey) return; sqKey = k;
   E.squad.replaceChildren(...list.map(m => { const li = el('li', m.st !== 'live' ? 'out' : m.dn ? 'down' : '', m.name + (m.st === 'out' ? ' (estratto)' : m.st === 'dead' ? ' (eliminato)' : m.dn ? ' (a terra)' : '')); const i = el('i'), b = el('b'); b.style.width = m.hp + '%'; i.append(b); li.append(i); return li; }));
 }
-export function shop(cash) {
+export function shop(cash, sel = -1) {
   if (cash === null) { E.shop.hidden = true; return; }
-  E.shop.hidden = false; E.shop.replaceChildren(el('h3', '', 'Distributore · ' + money(cash)), ...SHOP.map((s, i) => { const p = el('p', cash < s.cost ? 'no' : ''), l = el('span'); l.append(el('kbd', '', String(i + 1)), s.name); p.append(l, el('span', '', money(s.cost))); return p; }), el('div', 'dim', 'Premi il numero per comprare, F per chiudere'));
+  E.shop.hidden = false; E.shop.replaceChildren(el('h3', '', 'Distributore · ' + money(cash)), ...SHOP.map((s, i) => { const p = el('p', (cash < s.cost ? 'no' : '') + (i === sel ? ' sel' : '')), l = el('span'); l.append(el('kbd', '', String(i + 1)), s.name); p.append(l, el('span', '', money(s.cost))); return p; }), el('div', 'dim', sel < 0 ? 'Premi il numero per comprare, F per chiudere' : 'Croce per scegliere, A per comprare, B per chiudere'));
 }
 export function table(t, rows, mode, me, end) {
   const dmz = mode === 'dmz', h = el('tr'); for (const [x, c] of [['Giocatore'], ['Uccisioni', 'n'], ['Morti', 'n'], ...(dmz ? [['Esito'], ['Estratto', 'n']] : [])]) h.append(el('th', c, x)); t.replaceChildren(h);

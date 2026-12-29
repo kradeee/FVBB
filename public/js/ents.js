@@ -9,7 +9,7 @@ export const teamCol = (mode, team) => team === 99 ? '#5d5a48' : mode === 'ffa' 
 
 // ---------------------------------------------------------------- personaggi
 // Ogni ruolo ha il suo modello; le due squadre si distinguono dalla divisa e dalla fascia al braccio.
-const BOT_MODEL = ['army', 'cro', 'cult', 'army'], tints = {}, LOD_AT = [0, 13, 42];
+const BOT_MODEL = ['army', 'cro', 'cult', 'army'], tints = {}, LOD_AT = [0, 7, 24];
 const modelOf = (col, type) => type >= 0 ? BOT_MODEL[type] : FFA_COL.indexOf(col) % 2 ? 'fsb' : 'swat';
 function charMat(n, col, type) {
   const i = FFA_COL.indexOf(col), t = type === 3 ? '#b9c49a' : !(type >= 0) && i > 1 ? '#' + new THREE.Color('#fff').lerp(new THREE.Color(col), .55).getHexString() : null, m = AS.chars[n].mat;
@@ -21,23 +21,17 @@ export function gunModel(id, shadow) {
   const d = GUNS[id], o = new THREE.Group(), i = new THREE.Group(); o.add(i);
   for (const p of AS.guns[d.mesh]) { const m = new THREE.Mesh(p.geo, p.mat); m.applyMatrix4(p.mx); m.castShadow = !!shadow; i.add(m); } return o;
 }
-/** Avambracci e mani in prima persona, ricavati dallo stesso operatore. */
-const armG = {};
-export function armsModel(col) {
-  const n = modelOf(col, -1), S = AS.chars[n], o = new THREE.Group(), mat = charMat(n, col, -1).clone(); mat.side = THREE.DoubleSide; mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'arms';
-  for (const side of ['R', 'L']) {
-    const g = armG[side + n] ??= (() => {
-      const own = ['fore', 'hand'].map(k => S.bones.indexOf(k + side)), hand = own[1], A = S.arms, J = A.attributes.skinIndex, W = A.attributes.skinWeight, P = A.attributes.position, main = i => { let b = 0; for (let k = 1; k < 4; k++) if (W.getComponent(i, k) > W.getComponent(i, b)) b = k; return J.getComponent(i, b); };
-      const I = A.index.array, keep = []; for (let t = 0; t < I.length; t += 3) if ([0, 1, 2].filter(k => own.includes(main(I[t + k]))).length > 1) keep.push(I[t], I[t + 1], I[t + 2]);
-      const c = new THREE.Vector3(); let m = 0; for (const i of new Set(keep)) if (main(i) === hand) { c.x += P.getX(i); c.y += P.getY(i); c.z += P.getZ(i); m++; } c.divideScalar(m); if (side === 'R') c.set(...S.grip);
-      const el = new THREE.Vector3(...S.pos[own[0]]), wr = new THREE.Vector3(...S.pos[hand]), ax = el.sub(wr), L2 = ax.lengthSq(), v3 = new THREE.Vector3(); // l'avambraccio si allunga oltre il gomito, fuori dallo schermo
-      const q = new THREE.BufferGeometry(), mp = new Map(), V = { position: [], normal: [], uv: [] }, ix = keep.map(v => { let k = mp.get(v); if (k === undefined) { mp.set(v, k = mp.size); v3.fromBufferAttribute(P, v); const t = v3.clone().sub(wr).dot(ax) / L2; if (t > .1) v3.addScaledVector(ax, (t - .1) * .9); V.position.push(...v3.sub(c).toArray()); const N = A.attributes.normal, U = A.attributes.uv; V.normal.push(N.getX(v), N.getY(v), N.getZ(v)); V.uv.push(U.getX(v), U.getY(v)); } return k; });
-      for (const k in V) q.setAttribute(k, new THREE.Float32BufferAttribute(V[k], k === 'uv' ? 2 : 3)); q.setIndex(ix); return q;
-    })();
-    const m = new THREE.Mesh(g, mat); side === 'R' ? m.rotation.set(.38, 0, 0) : m.rotation.set(.42, .38, 0, 'YXZ'); o[side] = m; o.add(m);
-  }
-  return o;
+/** Braccia in prima persona: destra sull'impugnatura (origine), sinistra sotto l'astina. */
+export function armsModel() {
+  const o = new THREE.Group(); for (const side of ['R', 'L']) { const g = o[side] = new THREE.Group(); for (const p of AS.guns['arm' + side]) { const m = new THREE.Mesh(p.geo, p.mat); m.applyMatrix4(p.mx); g.add(m); } o.add(g); } return o;
 }
+/** Centro della mano sinistra rispetto al polso, nella posa base. */
+function palmL(S) {
+  if (S.pl) return S.pl; const h = S.bones.indexOf('handL'), A = S.arms.attributes, c = new THREE.Vector3(); let n = 0;
+  for (const i of new Set(S.arms.index.array)) for (let k = 0; k < 4; k++) if (A.skinIndex.getComponent(i, k) === h && A.skinWeight.getComponent(i, k) > .6) { c.x += A.position.getX(i); c.y += A.position.getY(i); c.z += A.position.getZ(i); n++; }
+  return S.pl = c.divideScalar(n).sub(new THREE.Vector3(...S.pos[h]));
+}
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qi = new THREE.Quaternion();
 
 const bandG = new THREE.CylinderGeometry(.078, .07, .06, 14, 1, true), bandM = {};
 export class Char {
@@ -50,6 +44,7 @@ export class Char {
       const a = S.pos[S.bones.indexOf('armL')], e = S.pos[S.bones.indexOf('foreL')], d = new THREE.Vector3(e[0] - a[0], e[1] - a[1], e[2] - a[2]), b = new THREE.Mesh(bandG, bandM[col] ??= new THREE.MeshStandardMaterial({ color: col, roughness: .8, side: THREE.DoubleSide, emissive: col, emissiveIntensity: .25 }));
       b.position.copy(d).multiplyScalar(.5); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize()); this.b.armL.add(b);
     }
+    this.pz = S.pos[0][2]; this.palm = palmL(S); this.lod = lod;
     if (type === 2) this.root.scale.setScalar(1.08); const hb = S.pos[S.bones.indexOf('handR')]; this.hold = new THREE.Group(); this.hold.position.set(S.grip[0] - hb[0], S.grip[1] - hb[1], S.grip[2] - hb[2]); this.b.handR.add(this.hold);
     this.gun = null; this.gid = -1; this.phase = Math.random() * 6; this.v = 0; this.cr = 0; this.dn = 0; this.kick = 0; this.last = null; this.air = 0; this.run = 0; this.busy = 0; this.side = 0; this.fwd = 1; this.dir = Math.random() < .5 ? 1 : -1;
   }
@@ -67,9 +62,20 @@ export class Char {
       B['shin' + n].rotation.x = -(lift * (.75 + run * .7) * a + .06 + cr * ck + air * (s < 0 ? 1.1 : .6));
       B['foot' + n].rotation.x = cr * (s < 0 ? .12 : .9) + (sw < 0 ? -sw * a * -.35 : -sw * a * .15) + air * -.4;
     }
-    pel.position.y = this.hy - .015 - cr * .47 - dn * .86 + Math.abs(Math.sin(this.phase)) * a * .045 - a * .025; pel.rotation.set(-dn * 1.38 - run * .16, -this.side * .55 * a, Math.sin(this.phase) * a * .025);
-    const up = pitch * .5 + run * .06; B.spine.rotation.set(up - cr * .04 + dn * .5, this.side * .3 * a, 0); B.chest.rotation.set(up - run * .32 - busy * .1 + dn * .55 + Math.sin(this.phase * 2) * a * .012, this.side * .25 * a + run * .5, 0);
+    pel.position.y = this.hy - .015 - cr * .4 - dn * .86 + Math.abs(Math.sin(this.phase)) * a * .045 - a * .025; pel.position.z = this.pz + run * .15 + cr * .03; pel.rotation.set(-dn * 1.38 - run * .16, -this.side * .55 * a, Math.sin(this.phase) * a * .025);
+    const up = pitch * .5 + run * .06; B.spine.rotation.set(up - cr * .1 + dn * .5, this.side * .3 * a, 0); B.chest.rotation.set(up - run * .32 - busy * .1 + dn * .55 + Math.sin(this.phase * 2) * a * .012, this.side * .25 * a + run * .5, 0);
     B.head.rotation.set(run * .3 + busy * -.25 + dn * .3, -run * .5, 0); B.armR.rotation.x = this.kick * .05 - busy * .18; B.foreR.rotation.x = this.kick * .05 - busy * .15; B.armL.rotation.set(busy * -.35, busy * -.25, 0); B.handR.rotation.x = this.kick * .06;
+    if (this.gun && this.lod.getCurrentLevel() < 2) this.reach((1 - busy) * (1 - dn));
+  }
+  /** Porta la mano sinistra sull'astina dell'arma impugnata (due ossa, gomito in basso). */
+  reach(w) {
+    if (w < .02) return; const B = this.b, f = GUNS[this.gid].fore, S0 = B.armL.position, a = B.foreL.position.length(), u = v4.copy(B.handL.position).add(this.palm), b = u.length(), T = v1; let D = 0;
+    for (const k of [1, .85, .7, .55, .4]) { // se l'arma e' lunga la mano arretra lungo la canna
+      T.set(f[0], f[1] - .03, f[2] * k).add(this.hold.position); for (const n of ['handR', 'foreR', 'armR']) T.applyQuaternion(B[n].quaternion).add(B[n].position); D = T.distanceTo(S0); if (D < (a + b) * .98) break;
+    }
+    const e = v2.copy(T).sub(S0).normalize(); D = Math.min(D, (a + b) * .98); const x = (a * a - b * b + D * D) / (2 * D), p = v3.set(-.35, -1, .1); p.addScaledVector(e, -p.dot(e)).normalize();
+    const E = p.multiplyScalar(Math.sqrt(Math.max(0, a * a - x * x))).addScaledVector(e, x), W = e.multiplyScalar(D).sub(E).normalize(); // gomito e direzione dell'avambraccio
+    q1.setFromUnitVectors(T.copy(B.foreL.position).normalize(), E.normalize()); q2.setFromUnitVectors(u.normalize(), W); q2.premultiply(qi.copy(q1).invert()); B.armL.quaternion.slerp(q1, w); B.foreL.quaternion.slerp(q2, w);
   }
   fall(t) { // cade, poi si affloscia
     const k = Math.min(1, t / .55), e = k * k * (3 - 2 * k), B = this.b, s = this.dir; B.pelvis.rotation.set(s * e * 1.5, 0, e * .18); B.pelvis.position.y = this.hy - e * (this.hy - .17) + Math.sin(k * Math.PI) * .03;

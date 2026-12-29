@@ -24,7 +24,8 @@
     <form id="joinf"><label>Codice stanza<input id="code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="ABCDE"></label><button>Entra</button></form>
     <p id="err" role="alert"></p>
     <p class="dim"><a href="/crediti.html" target="_blank" rel="noopener" style="color:inherit">Crediti dei modelli</a></p>
-    <p id="touch">Servono tastiera e mouse: da telefono non si gioca.</p>
+    <p id="touch">Servono tastiera e mouse o un controller: da telefono non si gioca.</p>
+    <p id="padok" class="dim" hidden>Controller collegato: croce per muoverti nel menu, A per confermare.</p>
   </section>
 
   <section id="lobby" hidden>
@@ -74,6 +75,9 @@
   <h2>Pausa</h2><p class="dim">La partita continua mentre sei in pausa.</p>
   <button id="resume" class="big">Riprendi</button>
   <label>Sensibilità mouse <output></output><input id="s-sens" type="range" min="0.2" max="3" step="0.05"></label>
+  <label>Sensibilità mouse in mira <output></output><input id="s-asens" type="range" min="0.3" max="2" step="0.05"></label>
+  <label>Sensibilità controller <output></output><input id="s-psens" type="range" min="0.3" max="2.5" step="0.05"></label>
+  <label class="row">Aiuto alla mira con il controller<input id="s-aid" type="checkbox"></label>
   <label>Campo visivo <output></output><input id="s-fov" type="range" min="60" max="100" step="1"></label>
   <label>Volume <output></output><input id="s-vol" type="range" min="0" max="1" step="0.05"></label>
   <label class="row">Qualità<select id="s-q"><option value="2">Alta</option><option value="1">Media</option><option value="0">Bassa</option></select></label>

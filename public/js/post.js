@@ -9,6 +9,7 @@ export class Post {
   constructor(r) {
     this.r = r; const t = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, ...o });
     this.main = t({ samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); this.vm = t({ samples: 4 }); this.ao = t({ type: THREE.UnsignedByteType, depthBuffer: false }); this.b = [0, 1, 2, 3].map(() => t({ depthBuffer: false }));
+    this.none = new THREE.DataTexture(new Uint8Array(4), 1, 1); this.none.needsUpdate = true;
     this.mao = pass(`varying vec2 u;uniform sampler2D dep;uniform mat4 ip;uniform mat4 pm;uniform vec2 px;
       vec3 P(vec2 q){vec4 v=ip*vec4(vec3(q,texture2D(dep,q).x)*2.-1.,1.);return v.xyz/v.w;}
       void main(){vec3 p=P(u);if(-p.z>90.){gl_FragColor=vec4(1.);return;}
@@ -33,13 +34,15 @@ export class Post {
     this.w = w; this.h = h; this.main.setSize(w, h); this.vm.setSize(w, h); const s = (t, k) => t.setSize(Math.max(2, w >> k), Math.max(2, h >> k)); s(this.ao, 1); s(this.b[0], 2); s(this.b[1], 2); s(this.b[2], 4); s(this.b[3], 4);
   }
   q(m, to) { quad.material = m; this.r.setRenderTarget(to); this.r.render(qs, qc); }
+  /** Campioni di antialias: cambiarli ricrea le immagini. */
+  samples(n) { if (this.main.samples === n) return; for (const t of [this.main, this.vm]) { t.samples = n; t.dispose(); } }
   render(scene, cam, vs, vcam, ao) {
     const r = this.r, { mao, mdn, mbl, mfin, b } = this; r.setClearColor(0, 0); r.setRenderTarget(this.main); r.clear(); r.render(scene, cam);
-    r.setRenderTarget(this.vm); r.clear(); if (vs) r.render(vs, vcam);
+    if (ao) { r.setRenderTarget(this.vm); r.clear(); if (vs) r.render(vs, vcam); } else if (vs) { r.clearDepth(); r.render(vs, vcam); } // senza occlusione l'arma va direttamente sull'immagine
     if (ao) { mao.uniforms.dep.value = this.main.depthTexture; mao.uniforms.ip.value = cam.projectionMatrixInverse; mao.uniforms.pm.value = cam.projectionMatrix; mao.uniforms.px.value.set(1 / this.w, 1 / this.h); this.q(mao, this.ao); }
     const dn = (src, dst, th) => { mdn.uniforms.t.value = src.texture; mdn.uniforms.px.value.set(1 / src.width, 1 / src.height); mdn.uniforms.th.value = th; this.q(mdn, dst); };
     const bl = (x, y) => { mbl.uniforms.t.value = x.texture; mbl.uniforms.d.value.set(1.4 / x.width, 0); this.q(mbl, y); mbl.uniforms.t.value = y.texture; mbl.uniforms.d.value.set(0, 1.4 / x.height); this.q(mbl, x); };
     dn(this.main, b[0], 1.3); bl(b[0], b[1]); dn(b[0], b[2], 0); bl(b[2], b[3]);
-    const f = mfin.uniforms; f.t.value = this.main.texture; f.v.value = this.vm.texture; f.a.value = this.ao.texture; f.b0.value = b[0].texture; f.b1.value = b[2].texture; f.px.value.set(1 / this.ao.width, 1 / this.ao.height); f.ex.value = r.toneMappingExposure; f.useA.value = ao ? 1 : 0; f.tm.value = performance.now() % 1000; this.q(mfin, null);
+    const f = mfin.uniforms; f.t.value = this.main.texture; f.v.value = ao ? this.vm.texture : this.none; f.a.value = this.ao.texture; f.b0.value = b[0].texture; f.b1.value = b[2].texture; f.px.value.set(1 / this.ao.width, 1 / this.ao.height); f.ex.value = r.toneMappingExposure; f.useA.value = ao ? 1 : 0; f.tm.value = performance.now() % 1000; this.q(mfin, null);
   }
 }

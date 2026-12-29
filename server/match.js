@@ -59,13 +59,13 @@ export class Match {
   initBot(e) { e.ai = { react: 0, tgt: null, path: null, next: Math.random() * 300, state: 'roam', err: .1, ex: 0, ey: 0, seenAt: 0, side: 1, cmd: [0, 0, 0, 0, -1, 0] }; }
 
   setupRaid() {
-    for (const [x, z, r, n] of this.map.bots) for (let i = 0; i < n; i++) this.raidBot(x, z, r);
+    for (const [x, z, r, n] of this.map.bots) for (let i = 0; i < Math.max(2, Math.round(n * [.6, .8, 1][this.opts.diff])); i++) this.raidBot(x, z, r);
     for (const [x, y, z] of this.map.snipers) { const e = this.raidBot(x, z, 1, 'cecchino'); Object.assign(e.s, { x, y, z }); e.ai.hold = true; }
     this.raidBot(...this.map.boss, 2, 'capo');
     this.dropAt = Math.min(this.endsAt * .35, 240e3);
   }
   raidBot(x, z, r, type = 'guardia') {
-    if (type === 'guardia' && Math.random() < .14) type = 'corazzato';
+    if (type === 'guardia' && Math.random() < [.06, .1, .14][this.opts.diff]) type = 'corazzato';
     const e = this.addEnt({ kind: 'b', team: BOT_TEAM, type, name: { guardia: 'Guardia', corazzato: 'Corazzato', cecchino: 'Cecchino', capo: 'Il Comandante' }[type] });
     this.initBot(e);
     let [px, pz] = this.nav.near(x, z, r);
@@ -73,7 +73,7 @@ export class Match {
     e.s = newState(px, .07, pz); e.alive = true; e.yaw = Math.random() * 6.28;
     const w = type === 'cecchino' ? 4 : type === 'capo' || type === 'corazzato' ? 5 : pick([1, 1, 2, 2, 3]);
     giveWeapon(e.s, 0, w, type === 'capo' ? 2 : 0); e.s.slot = 0;
-    e.s.ar = { guardia: 0, corazzato: 130, cecchino: 0, capo: 350 }[type]; if (type === 'capo') { e.s.hp = 220; e.big = 1.12; }
+    e.s.ar = { guardia: 0, corazzato: 100, cecchino: 0, capo: 250 }[type]; if (type === 'capo') { e.s.hp = 220; e.big = 1.12; }
     e.ai.home = [x, z, Math.max(r, 6)];
     return e;
   }
@@ -98,8 +98,8 @@ export class Match {
     const old = e.s, s = e.s = newState(x, .001, z);
     s.sn = old ? old.sn : 0; s.gr = 2; e.alive = true; e.st = 'live'; e.hist.length = 0;
     giveWeapon(s, 0, e.load, 0, undefined, this.dmz ? 2 : 5); s.slot = 0;
-    s.ar = 50; s.res[0] = this.dmz ? 45 : 60;
-    if (this.dmz) { s.pl = 1; s.gr = 1; }
+    s.ar = 100; s.res[0] = this.dmz ? 45 : 60;
+    if (this.dmz) { s.pl = 2; s.gr = 1; }
     e.yaw = Math.atan2(x, z); e.pitch = 0; e.protect = this.now + (this.dmz ? 8000 : 1500);
     if (e.pl) this.to(e, ['spawn', R(e.yaw)]);
   }
@@ -172,9 +172,9 @@ export class Match {
     for (const q of this.players.values()) if (q !== e && (Math.hypot(q.s.x - ox, q.s.z - oz) < 170 || !q.alive)) this.to(q, ev);
     for (const [q, h] of hits) this.hurt(q, h.dmg * (e.ai ? this.botMul(e) : 1), e, id, h.head, end);
     // il rumore attira i bot
-    for (const b of this.ents.values()) if (b.ai && b.alive && !b.ai.tgt && this.enemy(e, b) && Math.hypot(b.s.x - ox, b.s.z - oz) < (id === 4 ? 70 : 42) && !b.ai.hold) { b.ai.heard = [ox, oz]; }
+    for (const b of this.ents.values()) if (b.ai && b.alive && !b.ai.tgt && this.enemy(e, b) && Math.hypot(b.s.x - ox, b.s.z - oz) < (id === 4 ? 60 : 32) && !b.ai.hold) { b.ai.heard = [ox, oz]; }
   }
-  botMul(e) { return (this.dmz ? .29 : .47) * [.65, 1, 1.35][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
+  botMul(e) { return (this.dmz ? .22 : .36) * [.6, 1, 1.4][this.opts.diff] * (e.type === 'cecchino' ? 1.15 : 1); }
 
   rewind(q, at) {
     const h = q.hist;
@@ -398,7 +398,7 @@ export class Match {
       if (s.dn) {
         const helped = [...this.players.values()].some(m => m.useId === 'rev' + e.id && m.useT > 0);
         if (!helped) { e.bleed -= dt; s.hp = Math.max(1, Math.round(100 * e.bleed / BLEED_TIME)); if (e.bleed <= 0) { this.kill(e, e.downBy, -1); continue; } }
-      } else if (s.hp < 100 && e.pl && this.now - e.hitAt > 5000) s.hp = Math.min(100, s.hp + dt * 28);
+      } else if (s.hp < 100 && e.pl && this.now - e.hitAt > 4000) s.hp = Math.min(100, s.hp + dt * 28);
       else if (!e.pl && !this.dmz && s.hp < 100 && this.now - e.hitAt > 6000) s.hp = Math.min(100, s.hp + dt * 20);
       e.hist.push([s.x, s.y, s.z, height(s), this.now]); if (e.hist.length > 16) e.hist.shift();
       if (this.dmz && e.pl) this.autoPick(e);

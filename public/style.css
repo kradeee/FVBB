@@ -51,3 +51,5 @@ table{border-collapse:collapse;background:var(--pan)}td,th{padding:7px 14px;text
 #load{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#15181a;color:#e9e0cc}
 #load strong{font-size:34px;letter-spacing:.02em}#load span{opacity:.75}
 #load i{width:min(320px,70vw);height:4px;background:#ffffff22}#load b{display:block;height:100%;width:0;background:#f2b632;transition:width .2s}
+#shop p.sel{background:var(--rust);opacity:1;margin:0 -8px;padding:6px 8px}body.pad :is(button,input,select,a):focus{outline:3px solid var(--gold);outline-offset:3px}
+#s-aid{width:22px;height:22px;flex:none;margin-left:auto}

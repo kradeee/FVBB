@@ -5,13 +5,13 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { vmat } from './geo.js';
 
 export const AS = { tex: {}, props: {}, loot: {}, guns: {}, trunk: null, clumps: null, chars: {}, sky: null, leaf: null };
-const CHARS = ['swat', 'fsb', 'army', 'cro', 'cult'], BASE = '/assets/', VER = '?v=2', // da aumentare quando cambiano i file: il browser li tiene in cache un giorno
+const CHARS = ['swat', 'fsb', 'army', 'cro', 'cult'], BASE = '/assets/', VER = '?v=3', // da aumentare quando cambiano i file: il browser li tiene in cache un giorno
    KINDS = ['wall', 'slab', 'asphalt', 'dirt', 'grass', 'gravel', 'plaster', 'brick', 'cont', 'metal', 'wood', 'floor', 'paint', 'roof'];
 
-export const SKY = { t: { value: null }, s: { value: 1 }, time: { value: 0 } };
+export const SKY = { t: { value: null }, s: { value: 1 }, time: { value: 0 }, lite: { value: 0 } };
 // Rumore e sporco in coordinate mondo: rompono la ripetizione delle texture.
 const NOISE = `
-uniform sampler2D skT;uniform float skS;
+uniform sampler2D skT;uniform float skS;uniform float lite;
 float skyVis(vec3 p,vec3 n){vec4 q=texture2D(skT,p.xz/skS+.5);return 1.-.6*q.r*smoothstep(-.1,.35,q.g*31.875+.1-p.y+n.y*.02);}
 varying vec3 vWp;varying vec3 vWn;
 float hsh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -20,7 +20,7 @@ float vns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hsh(
 /** kind: 'wall' (sporco alla base), 'ground' (due texture mescolate), 'plain'. */
 export function weather(m, kind, second) {
   m.onBeforeCompile = s => {
-    s.uniforms.skT = SKY.t; s.uniforms.skS = SKY.s; s.uniforms.time = SKY.time;
+    s.uniforms.skT = SKY.t; s.uniforms.skS = SKY.s; s.uniforms.time = SKY.time; s.uniforms.lite = SKY.lite;
     if (second) s.uniforms.map2 = { value: second };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying vec3 vWn;uniform float time;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>' + (kind === 'leaf' ? `
@@ -38,8 +38,8 @@ export function weather(m, kind, second) {
         float g1=vns(vWp.xz*.09)*.55+vns(vWp.xz*.31+7.)*.3+vns(vWp.xz*1.3)*.15;
         diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map2,vWp.xz*.23).rgb*diffuse*vec3(1.05,.98,.9),smoothstep(.42,.6,g1));` : '') + (kind === 'plaster' ? `
         {float pw=vns(vec2(vWp.x+vWp.z,vWp.y)*.33+floor(vWp.xz*.04).x*7.)*.65+vns(vec2(vWp.x-vWp.z,vWp.y)*1.1)*.35;pw=max(pw,smoothstep(1.2,.1,vWp.y)*.62);diffuseColor.rgb=mix(vec3(.36,.335,.295)*(.9+.2*vns(vec2(vWp.x+vWp.z,vWp.y)*3.)),diffuseColor.rgb,smoothstep(.55,.66,pw));}` : '') + `
-        ${['prop', 'leaf'].includes(kind) ? 'float mc=.52;' : ''}${['prop', 'leaf'].includes(kind) ? '//' : ''}float mc=vns(vWp.xz*.13+vWp.y*.11)*.6+vns(vWp.xz*.7+vWp.y*.5)*.4;diffuseColor.rgb*=.74+.5*mc;` + (['wall', 'plaster'].includes(kind) ? `
-        if(abs(vWn.y)<.5){float st=vns(vec2((vWp.x+vWp.z)*2.6,vWp.y*.22));diffuseColor.rgb*=1.-.3*smoothstep(.55,.9,st);
+        ${['prop', 'leaf'].includes(kind) ? 'float mc=.52;' : ''}${['prop', 'leaf'].includes(kind) ? '//' : ''}float mc=.52;if(lite<.5)mc=vns(vWp.xz*.13+vWp.y*.11)*.6+vns(vWp.xz*.7+vWp.y*.5)*.4;diffuseColor.rgb*=.74+.5*mc;` + (['wall', 'plaster'].includes(kind) ? `
+        if(lite<.5&&abs(vWn.y)<.5){float st=vns(vec2((vWp.x+vWp.z)*2.6,vWp.y*.22));diffuseColor.rgb*=1.-.3*smoothstep(.55,.9,st);
         float lo=smoothstep(1.1,.0,vWp.y+vns(vec2((vWp.x+vWp.z)*1.7,3.))*.6-.25);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.52,.47,.4),lo);}` : ''))
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>' + (kind === 'leaf' ? '\nnormal=normalize(vNormal);' : ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (kind === 'wet' ? `
